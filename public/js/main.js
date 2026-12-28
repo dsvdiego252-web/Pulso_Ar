@@ -6,6 +6,7 @@ import { camera, closeCamera, hasMotion, keepAwake, openCamera, startMotion, sto
 import { Detector } from './detector.js';
 import { Duel } from './duel.js';
 import { Field } from './field.js';
+import { setupInstall } from './install.js';
 import { Lobby } from './lobby.js';
 import { cleanCode } from './net.js';
 import { Scan } from './scan.js';
@@ -342,6 +343,7 @@ function loop(now) {
   if (result === 'end') mode === 'duel' ? finishDuel() : finishSolo();
 }
 
+setupInstall();
 soundUI();
 $('best').textContent = best();
 const invited = cleanCode(new URLSearchParams(location.search).get('sala'));

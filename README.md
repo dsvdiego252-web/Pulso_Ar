@@ -12,6 +12,8 @@ No duelo há três armas (rifle de pulso, precisão e canhão), munição com re
 
 O jogo funciona com o celular em pé ou deitado, e dá para virar no meio da partida.
 
+Dá para instalar como aplicativo: botão **Instalar no celular** na tela inicial (no iPhone, Compartilhar > Adicionar à Tela de Início). Com internet, `sw.js` sempre busca o código mais novo; sem internet, o treino e o solo continuam funcionando.
+
 ## Rodar no computador
 
 Não há etapa de compilação. Com o Node 20 ou mais novo:

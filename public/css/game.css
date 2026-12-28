@@ -213,3 +213,7 @@ h2{font-size:25px;margin:6px 0}
 #fieldBox div{flex-basis:100%}
 #fieldBox button{flex:1}
 #reload:has(#reserve:not([hidden])){margin-bottom:12px}
+#home #install{background:none;border-color:transparent;backdrop-filter:none;min-height:44px;font-size:15px;color:var(--lime);gap:8px}
+#install svg{width:19px;height:19px}
+#desc ol{margin:0;padding-left:22px;display:grid;gap:10px}
+@media(max-height:540px) and (orientation:landscape){#home #install{min-height:34px;padding:2px}}
