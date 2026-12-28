@@ -1,0 +1,4 @@
+node_modules/
+.vercel/
+*.blend1
+tests/e2e/out/

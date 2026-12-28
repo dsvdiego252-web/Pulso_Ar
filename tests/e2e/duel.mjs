@@ -1,0 +1,121 @@
+// Dois navegadores jogam um duelo de verdade: detecção real sobre câmeras falsas e WebRTC local.
+// Precisa de: npm install, Playwright com Chromium e ffmpeg. As imagens de teste são baixadas na primeira vez.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const out = 'tests/e2e/out', PORT = 5180, SIGNAL = 9010;
+mkdirSync(out, { recursive: true });
+const photo = process.env.FOTO ?? `${out}/pessoas.jpg`;
+if (!existsSync(photo)) {
+  const r = await fetch('https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg');
+  writeFileSync(photo, Buffer.from(await r.arrayBuffer()));
+}
+const cam = (name, crop) => {
+  const file = `${out}/${name}.y4m`;
+  if (!existsSync(file)) execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', photo, '-t', '1', '-r', '10', '-vf', `crop=${crop},scale=720:1280`, '-pix_fmt', 'yuv420p', file]);
+  return file;
+};
+const person = cam('pessoa', '480:852:50:190'), empty = cam('vazio', '330:586:400:40');
+
+const kids = [
+  spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}` }, stdio: 'inherit' }),
+  spawn('node', ['node_modules/peer/dist/bin/peerjs.js', '--host', '0.0.0.0', '--port', String(SIGNAL)], { stdio: 'ignore' }),
+];
+const browsers = [];
+const errors = [];
+async function player(name, camera) {
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  browsers.push(browser);
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('INFO:')) errors.push(`${name}: ${m.text()}`); });
+  return page;
+}
+const url = `http://localhost:${PORT}/?sinal=localhost:${SIGNAL}`;
+const num = (page, id) => page.locator(id).textContent().then(Number);
+const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png` });
+
+try {
+  await new Promise(r => setTimeout(r, 1500));
+  const [ana, beto] = await Promise.all([player('ana', person), player('beto', empty)]);
+  await Promise.all([ana.goto(url), beto.goto(url)]);
+  await shot(ana, '1-inicio');
+
+  await ana.click('#duel'); await ana.fill('#name', 'Ana'); await ana.locator('#name').blur();
+  await ana.click('#create');
+  await ana.waitForSelector('#invite:not([hidden])');
+  await shot(ana, '2-sala');
+  const code = await ana.textContent('#roomCode');
+  await beto.goto(url + '&sala=' + code);
+  await beto.fill('#name', '<b>Beto</b>'); await beto.locator('#name').blur();
+  assert.equal(await beto.inputValue('#code'), code);
+  await beto.click('#join');
+  await Promise.all([ana, beto].map(p => p.waitForSelector('#match:not([hidden])')));
+  assert.match(await ana.textContent('#foeInfo'), /<b>Beto/); // nome entra como texto
+  await ana.click('#w-sniper');
+  await shot(ana, '3-armas');
+
+  // Um terceiro aparelho não entra.
+  const intruder = await player('intruso', empty);
+  await intruder.goto(url + '&sala=' + code); await intruder.click('#join');
+  await intruder.waitForFunction(() => document.getElementById('status').textContent.includes('dois jogadores'));
+  await intruder.context().browser().close();
+
+  await Promise.all([ana.click('#ready'), beto.click('#ready')]);
+  await Promise.all([ana, beto].map(p => p.waitForSelector('#arena:not([hidden])', { timeout: 60000 })));
+  await ana.waitForFunction(() => document.getElementById('count').textContent === '');
+  await ana.waitForTimeout(2500);
+  await shot(ana, '4-mira');
+
+  // Beto não vê ninguém: atira e não acerta.
+  await beto.dispatchEvent('#fire', 'pointerdown', { pointerId: 1, button: 0 }).catch(() => {});
+  await beto.locator('#fire').click();
+  // Ana vê uma pessoa no centro: acerta até abater.
+  for (let i = 0; i < 8 && await num(ana, '#myKills') < 1; i++) { await ana.locator('#fire').click(); await ana.waitForTimeout(1300); }
+  assert.equal(await num(ana, '#myKills'), 1, 'Ana deveria ter 1 abate');
+  await beto.waitForSelector('#downed:not([hidden])');
+  await shot(beto, '5-abatido'); await shot(ana, '6-abate');
+  assert.equal(await num(beto, '#foeKills'), 1);
+  assert.equal(await num(ana, '#hp'), 100);
+
+  // Escudo de Beto depois que ele volta.
+  await beto.waitForSelector('#downed', { state: 'hidden' });
+  await beto.waitForTimeout(2700);
+  await beto.locator('#shield').dispatchEvent('pointerdown');
+  await beto.waitForTimeout(150); await shot(beto, '7-escudo');
+  const before = await num(beto, '#hp');
+  await ana.locator('#fire').click(); await ana.waitForTimeout(700);
+  assert.equal(await num(beto, '#hp'), before, 'o escudo deveria bloquear');
+
+  // Fim da partida e revanche.
+  await ana.locator('#fire').hover().catch(() => {});
+  for (let i = 0; i < 80 && await ana.locator('#overlay').isHidden(); i++) {
+    if (await num(ana, '#ammo') === 0) await ana.locator('#reload').dispatchEvent('pointerdown');
+    await ana.locator('#fire').click({ timeout: 1000 }).catch(() => {});
+    await ana.waitForTimeout(1000);
+  }
+  assert.equal(await ana.textContent('#heading'), 'Você venceu!');
+  await beto.waitForSelector('#overlay:not([hidden])');
+  assert.equal(await beto.textContent('#heading'), 'Você perdeu');
+  await shot(ana, '8-vitoria');
+  await ana.getByText('Revanche').click(); await ana.click('#ready');
+  await beto.getByText('Revanche').click(); await beto.click('#ready');
+  await Promise.all([ana, beto].map(p => p.waitForSelector('#arena:not([hidden])')));
+  assert.equal(await num(ana, '#myKills'), 0);
+
+  // Adversário sai: o outro é avisado.
+  await beto.click('#pause'); await beto.getByText('Sair da partida').click();
+  await ana.waitForFunction(() => document.getElementById('heading').textContent === 'Fim do duelo');
+  assert.deepEqual(errors, []);
+  console.log('Duelo completo: sala, QR, sala cheia, detecção, abate, escudo, fim, revanche e saída.');
+} catch (e) {
+  for (const [i, b] of browsers.entries()) for (const c of b.contexts()) for (const p of c.pages()) await shot(p, `falha-${i}`).catch(() => {});
+  console.error(e, errors); process.exitCode = 1;
+} finally {
+  await Promise.all(browsers.map(b => b.close().catch(() => {})));
+  kids.forEach(k => k.kill());
+}

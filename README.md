@@ -1,0 +1,62 @@
+# Pulso AR
+
+Laser tag em realidade aumentada no navegador do celular. Dois jogadores se enfrentam apontando a câmera um para o outro, sem instalar nada.
+
+## Modos
+
+- **Duelo 1 contra 1:** um jogador cria a sala, o outro entra pelo QR, pelo link ou pelo código. Vence quem fizer 5 abates primeiro ou tiver mais em 3 minutos.
+- **Solo com câmera:** drones cercam o jogador por 60 segundos. Gire o celular para mirar.
+- **Treino:** o mesmo solo, sem câmera, tocando nos drones.
+
+No duelo há três armas (rifle de pulso, precisão e canhão), munição com recarga, luneta, escudo e dano maior na cabeça.
+
+## Rodar no computador
+
+Não há etapa de compilação. Com o Node 20 ou mais novo:
+
+```bash
+npm start
+```
+
+Abra http://localhost:5173. No celular, a câmera só funciona em endereço **https**, então use a versão publicada.
+
+## Como funciona
+
+| Arquivo em `public/js` | Função |
+| --- | --- |
+| `config.js` | Dano, tempos, armas e alcance: o balanceamento fica todo aqui |
+| `main.js` | Estados da tela, comandos e laço do jogo |
+| `lobby.js`, `net.js` | Sala, convite, conexão entre os aparelhos e reconexão |
+| `duel-rules.js` | Regras do duelo, sem tela nem rede |
+| `duel.js`, `solo.js` | Os dois modos de jogo |
+| `detector.js`, `detector-worker.js`, `aim.js` | Detecção de pessoas e decisão de acerto |
+| `stage.js`, `weapon-model.js`, `hud.js` | Cena 3D, arma e efeitos |
+| `camera.js`, `audio.js`, `dom.js` | Câmera, sensores, som e utilidades |
+
+**Acerto.** Um modelo EfficientDet-Lite0 roda no próprio aparelho e localiza pessoas no centro da imagem. Se a mira está sobre uma delas, o tiro é enviado ao adversário, que desconta a própria vida. O jogo reconhece *uma pessoa*, não *quem* ela é: joguem só os dois na área.
+
+**Rede.** A partida vai direto de um celular ao outro por WebRTC. O servidor público gratuito do [PeerJS](https://peerjs.com) serve para os aparelhos se encontrarem e, em algumas redes, como retransmissor. Ele não oferece garantia de disponibilidade; para muitos jogadores, vale hospedar um servidor próprio (`peerOptions` em `net.js` e a CSP em `vercel.json`).
+
+**Privacidade.** As imagens da câmera nunca saem do aparelho. A política de segurança em `vercel.json` só libera conexões com o próprio site e com o PeerJS, o que também bloqueia a telemetria da biblioteca de visão.
+
+## Testes
+
+```bash
+npm install
+npm test
+npm run test:e2e
+```
+
+O segundo comando testa regras e mira. O terceiro abre navegadores reais com câmeras falsas e joga partidas completas; precisa de Playwright com Chromium e de ffmpeg.
+
+## Modelo do drone e bibliotecas
+
+`assets/Pulso-AR-Drone1.blend` é o original editável. Depois de alterá-lo, gere o arquivo do jogo:
+
+```bash
+pip install bpy && python scripts/export-drone.py
+```
+
+`public/vendor` é gerado por `npm run vendor` a partir das versões do `package.json`. Ao trocar uma versão, atualize também o nome do arquivo nos `import`.
+
+Terceiros: three.js, PeerJS e qrcode-generator (MIT); MediaPipe Tasks e EfficientDet-Lite0 (Apache 2.0).

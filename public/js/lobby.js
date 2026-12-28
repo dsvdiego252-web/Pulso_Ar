@@ -1,0 +1,177 @@
+// Sala do duelo: criar, entrar, convidar, escolher arma e ficar pronto.
+import { ROOM, VERSION, WEAPONS } from './config.js';
+import { $, el, store } from './dom.js';
+import { cleanCode, Room } from './net.js';
+
+const FAIL = {
+  room: 'Sala não encontrada. Confira o código e se o outro jogador está com a sala aberta.',
+  full: 'Esta sala já tem dois jogadores.',
+  version: 'Os aparelhos estão com versões diferentes. Recarregue a página nos dois.',
+  network: 'Não foi possível conectar. Verifique a internet; usar o mesmo Wi-Fi costuma resolver.',
+  browser: 'Este navegador não permite a conexão entre aparelhos. Use o Chrome ou o Safari.',
+};
+const cleanName = v => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
+
+/**
+ * hooks: { prepare(): Promise abre câmera e detector; begin(): começa a partida;
+ *          message(msg); lost(); back(); gone(); left() }
+ */
+export class Lobby {
+  constructor(hooks) {
+    this.hooks = hooks;
+    this.room = null;
+    this.weapon = WEAPONS[store.get('pulsoWeapon')] ? store.get('pulsoWeapon') : 'pulse';
+    $('name').value = cleanName(store.get('pulsoName', ''));
+    $('name').onchange = () => { $('name').value = cleanName($('name').value); store.set('pulsoName', $('name').value); };
+    $('create').onclick = () => this.open();
+    $('code').maxLength = ROOM.length;
+    $('code').oninput = () => { $('code').value = $('code').value.toUpperCase().replace(/[^A-Z]/g, ''); };
+    $('code').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
+    $('join').onclick = () => {
+      const code = cleanCode($('code').value);
+      if (code) this.open(code); else this.status(`O código tem ${ROOM.length} letras.`, true);
+    };
+    $('share').onclick = () => this.share();
+    $('ready').onclick = () => this.getReady();
+    $('lobbyBack').onclick = () => this.leave();
+    $('weapons').replaceChildren(...Object.entries(WEAPONS).map(([key, w]) => el('button', {
+      onclick: () => this.pick(key), id: 'w-' + key, className: 'weapon',
+    }, el('b', { textContent: w.name }), el('span', { textContent: w.info }))));
+    this.pick(this.weapon);
+  }
+
+  get name() { return cleanName($('name').value) || (this.room?.host === false ? 'Rival' : 'Jogador'); }
+
+  show(code) {
+    $('lobby').hidden = false;
+    $('entry').hidden = !!this.room; $('waiting').hidden = !this.room;
+    if (!this.room) { this.status(''); if (code) $('code').value = code; }
+  }
+  hide() { $('lobby').hidden = true; }
+  status(text, bad = false) { $('status').textContent = text; $('status').classList.toggle('bad', bad); }
+
+  pick(key) {
+    if (this.meReady) return;
+    this.weapon = key;
+    store.set('pulsoWeapon', key);
+    for (const k of Object.keys(WEAPONS)) $('w-' + k).setAttribute('aria-pressed', String(k === key));
+  }
+
+  open(code) {
+    this.reset();
+    const room = this.room = new Room(code);
+    this.show();
+    $('invite').hidden = true;
+    this.status(code ? 'Entrando na sala…' : 'Criando a sala…');
+    this.update();
+    room.addEventListener('open', () => {
+      this.showInvite();
+      this.status('Convide o adversário: ele aponta a câmera para o QR ou digita o código.');
+    });
+    room.addEventListener('join', () => { $('invite').hidden = true; this.hello(); });
+    room.addEventListener('message', e => this.receive(e.detail));
+    room.addEventListener('lost', () => { if (this.playing) this.hooks.lost(); else this.status('Conexão instável. Tentando voltar…', true); });
+    room.addEventListener('back', () => { this.hello(); if (this.playing) this.hooks.back(); else this.update(); });
+    room.addEventListener('gone', () => this.end('O adversário saiu da sala.'));
+    room.addEventListener('fail', e => this.end(FAIL[e.detail] ?? FAIL.network));
+    room.start();
+  }
+
+  async showInvite() {
+    const url = `${location.origin}${location.pathname}?sala=${this.room.code}`;
+    this.url = url;
+    $('roomCode').textContent = this.room.code;
+    $('invite').hidden = false;
+    try {
+      const { default: qr } = await import('../vendor/qrcode-2.0.4.js');
+      const q = qr(0, 'M'); q.addData(url); q.make();
+      const n = q.getModuleCount(), c = $('qr'), scale = 6, pad = 3, g = c.getContext('2d');
+      c.width = c.height = (n + pad * 2) * scale;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#100d21';
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + pad) * scale, (y + pad) * scale, scale, scale);
+    } catch { $('qr').hidden = true; }
+  }
+
+  async share() {
+    const data = { title: 'Pulso AR', text: `Duelo no Pulso AR! Sala ${this.room.code}`, url: this.url };
+    try {
+      if (navigator.share) await navigator.share(data);
+      else { await navigator.clipboard.writeText(this.url); this.status('Link copiado.'); }
+    } catch (e) { if (e.name !== 'AbortError') this.status('Não deu para compartilhar. Passe o código da sala.', true); }
+  }
+
+  hello() { this.room.send({ t: 'hello', name: this.name, weapon: this.weapon, ready: this.meReady, v: VERSION }); }
+
+  receive(msg) {
+    if (msg.t === 'hello') {
+      const first = !this.foe;
+      this.foe = { name: cleanName(msg.name) || 'Rival', weapon: WEAPONS[msg.weapon] ? msg.weapon : 'pulse', ready: !!msg.ready };
+      if (first) this.hello();
+      this.update(); this.tryStart();
+    } else if (msg.t === 'start') {
+      if (!this.room.host && !this.playing && this.meReady && this.foe) this.launch();
+    } else this.hooks.message(msg);
+  }
+
+  async getReady() {
+    if (this.meReady || this.preparing || !this.foe) return;
+    this.preparing = true;
+    const room = this.room;
+    this.update();
+    this.status('Preparando a câmera e a detecção de jogadores…');
+    try { await this.hooks.prepare(); }
+    catch (e) {
+      this.preparing = false;
+      if (room !== this.room) return;
+      this.update();
+      this.status(e.message, true);
+      return;
+    }
+    this.preparing = false;
+    if (room !== this.room) return;
+    this.meReady = true;
+    this.hello(); this.update(); this.tryStart();
+  }
+
+  update() {
+    const foe = this.foe;
+    $('match').hidden = !foe;
+    if (!foe) return;
+    $('foeInfo').textContent = foe.ready ? `${foe.name} está pronto` : `${foe.name} está escolhendo`;
+    $('foeInfo').classList.toggle('ok', foe.ready);
+    $('ready').disabled = !!(this.meReady || this.preparing);
+    $('ready').textContent = this.preparing ? 'Preparando…' : this.meReady ? 'Esperando o adversário…' : 'Estou pronto';
+    for (const b of $('weapons').children) b.disabled = !!this.meReady;
+    if (!this.preparing) this.status(this.meReady ? 'Fiquem frente a frente, a alguns metros.' : 'Escolha sua arma e toque em “Estou pronto”.');
+  }
+
+  tryStart() {
+    if (this.room.host && !this.playing && this.meReady && this.foe?.ready) { this.room.send({ t: 'start' }); this.launch(); }
+  }
+  launch() { this.playing = true; this.hide(); this.hooks.begin(); }
+
+  /** Fim de partida: volta à sala com a mesma conexão. */
+  rematch() {
+    this.playing = this.meReady = false; // foe.ready fica: ele pode ter se preparado antes
+    this.show(); this.update(); this.hello();
+  }
+  /** Libera nova partida sem mostrar a sala ainda (tela de resultado). */
+  settle() { this.meReady = false; if (this.foe) this.foe.ready = false; }
+
+  end(reason) {
+    const playing = this.playing;
+    this.reset();
+    if (playing) this.hooks.gone(reason);
+    else { this.show(); this.status(reason, true); this.hooks.left(); }
+  }
+  reset() {
+    this.room?.close(true);
+    this.room = this.foe = null;
+    this.playing = this.meReady = this.preparing = false;
+  }
+  leave() {
+    const inside = !!this.room;
+    this.reset(); this.hooks.left();
+    if (inside) this.show(); else { this.hide(); this.hooks.home(); }
+  }
+}

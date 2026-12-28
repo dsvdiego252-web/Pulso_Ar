@@ -1,0 +1,316 @@
+// Controlador: estados da tela, laço de animação e comandos.
+import { DUEL, SOLO } from './config.js';
+import { $, clamp, closePopup, el, popup, store, vibrate } from './dom.js';
+import { sfx, soundOn, toggleSound, unlock } from './audio.js';
+import { camera, closeCamera, hasMotion, keepAwake, openCamera, startMotion, stopMotion } from './camera.js';
+import { Detector } from './detector.js';
+import { Duel } from './duel.js';
+import { Lobby } from './lobby.js';
+import { cleanCode } from './net.js';
+import { Solo } from './solo.js';
+import * as hud from './hud.js';
+import * as stage from './stage.js';
+
+const arena = $('arena'), detector = new Detector();
+const view = { w: 1, h: 1, aimX: 0, aimY: 0, held: false };
+let state = 'home', game = null, mode = null, useCamera = false, gyro = false;
+let scoped = false, zoom = 0, sideways = false, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
+let duelEnd = null;
+const best = () => Number(store.get('pulsoBest', 0)) || 0;
+
+const p = (...parts) => el('p', {}, ...parts), b = text => el('b', { textContent: text });
+
+// ---------- Tela inicial ----------
+function soundUI() {
+  $('audioBtn').querySelector('use').setAttribute('href', soundOn() ? '#volume' : '#silent');
+  $('audioBtn').setAttribute('aria-label', soundOn() ? 'Desligar som' : 'Ligar som');
+}
+function home() {
+  token++;
+  state = 'home';
+  dropGame(); closeCamera(); stopMotion(); leaveFullscreen();
+  $('best').textContent = best();
+  $('home').hidden = false; arena.hidden = true; closePopup(); lobby.hide();
+}
+function dropGame() { game?.dispose(); game = null; view.held = false; finger = null; }
+
+function howTo() {
+  popup('Como jogar', [
+    p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Acertar a cabeça tira mais vida.'),
+    p(b('Vitória'), ` · Vence quem fizer ${DUEL.limit} abates primeiro ou tiver mais abates em ${DUEL.seconds / 60} minutos. Abatido, você volta em ${DUEL.respawn} segundos.`),
+    p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A mira aproxima e aumenta o alcance.'),
+    p(b('Atenção'), ' · A câmera reconhece pessoas, não rostos: qualquer pessoa na mira conta como o adversário. Jogue só os dois na área.'),
+    p(b('Solo'), ` · Derrube drones por ${SOLO.seconds} segundos. Com a câmera, gire o celular para mirar; no treino, toque nos drones.`),
+    p(b('Segurança'), ' · Jogue em local aberto e plano, longe de ruas e escadas. As imagens da câmera não saem do seu aparelho.'),
+  ], [['Entendi', closePopup]]);
+}
+
+// ---------- Tela cheia ----------
+function enterFullscreen() {
+  if (!matchMedia('(pointer:coarse)').matches || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+    .then(() => screen.orientation?.lock?.('portrait')).catch(() => {});
+}
+function leaveFullscreen() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+
+function cameraMessage(e) {
+  if (e?.name === 'NotAllowedError') return 'A câmera está bloqueada. Permita o uso nas configurações do site e tente de novo.';
+  if (e?.name === 'NotReadableError') return 'Outro aplicativo está usando a câmera. Feche-o e tente de novo.';
+  if (e?.name === 'NotFoundError') return 'Nenhuma câmera foi encontrada neste aparelho.';
+  return 'Não foi possível abrir a câmera. Use o Chrome ou o Safari atualizado, em endereço https.';
+}
+
+// ---------- Partida ----------
+function enterArena(kind) {
+  mode = kind;
+  $('home').hidden = true; closePopup(); lobby.hide(); arena.hidden = false;
+  arena.className = kind + (gyro ? ' gyro' : '');
+  camera.video.hidden = $('sky').hidden = false;
+  if (useCamera) $('sky').hidden = true; else camera.video.hidden = true;
+  $('downed').hidden = true; $('align').hidden = !gyro;
+  setScope(false, true); zoom = 0;
+  resize();
+}
+function beginCount(message) {
+  state = 'count'; countdown = 3; hintUntil = Infinity;
+  $('count').textContent = '3'; $('hint').textContent = message;
+  prev = performance.now(); sfx.tick();
+  hud.clearHud();
+  paintClock();
+}
+
+async function startSolo(withCamera, resume = false, motionWanted = true) {
+  unlock();
+  const key = ++token;
+  state = 'loading'; useCamera = withCamera; gyro = false;
+  if (!resume) dropGame();
+  if (withCamera) {
+    popup('Preparando a câmera', [p('Permita o acesso à câmera e, se solicitado, ao movimento. Segure o celular à frente, em um espaço livre.'), p('As imagens ficam no aparelho.')], [['Cancelar', home]]);
+  } else popup('Carregando', p('Preparando os drones…'), [['Cancelar', home]]);
+  // O pedido de movimento vem primeiro: só vale dentro do toque, e a tela cheia consome esse toque.
+  const moving = withCamera && motionWanted ? startMotion() : Promise.resolve(false);
+  if (withCamera) enterFullscreen();
+  const loading = stage.loadStage().then(() => null, e => e);
+  if (withCamera) {
+    try { if (!await openCamera(pauseSolo)) return; }
+    catch (e) {
+      if (key !== token) return;
+      const message = cameraMessage(e);
+      home();
+      popup('Câmera indisponível', [p(message), p('Também dá para treinar tocando nos drones.')],
+        [['Treinar sem câmera', () => startSolo(false)], ['Tentar novamente', () => startSolo(true)], ['Voltar', closePopup]]);
+      return;
+    }
+  }
+  // Só depois de carregar tudo: com o aparelho ocupado, as leituras do sensor atrasam.
+  const [failed, allowed] = await Promise.all([loading, moving]);
+  const sensed = allowed && !failed && await hasMotion();
+  if (key !== token) return;
+  if (failed) { console.error(failed); home(); popup('Não foi possível iniciar', p('O navegador não conseguiu carregar os gráficos 3D. Verifique a internet ou atualize o navegador.'), [['Voltar', closePopup]]); return; }
+  if (document.hidden) { home(); return; }
+  gyro = sensed;
+  enterArena('solo');
+  if (resume && game) { game.gyro = gyro; } else game = new Solo(view, { gyro });
+  if (gyro) game.center();
+  beginCount(gyro ? 'Gire para mirar. Segure ATIRAR para disparar.' : 'Toque nos drones. Defenda-se dos vermelhos!');
+}
+
+function pauseSolo() {
+  if (mode !== 'solo' || (state !== 'play' && state !== 'count')) return;
+  token++; state = 'pause'; view.held = false; finger = null;
+  closeCamera(); stopMotion();
+  const wasGyro = gyro, actions = [['Continuar', () => startSolo(useCamera, true, wasGyro)]];
+  if (useCamera) actions.push([wasGyro ? 'Usar mira por toque' : 'Tentar mira por movimento', () => startSolo(true, true, !wasGyro)]);
+  actions.push(['Sair da partida', home]);
+  popup('Pausa', p('Você fez ', b(game.points + ' pontos'), `. Restam ${Math.ceil(game.left)} segundos.`), actions);
+}
+
+function finishSolo() {
+  token++; state = 'end'; view.held = false;
+  closeCamera(); stopMotion();
+  const { points, hp, t, blocks, kills, shots } = game, record = points > best(), again = gyro;
+  if (record) store.set('pulsoBest', points);
+  $('best').textContent = best();
+  sfx.end(hp > 0);
+  popup(hp === 0 ? 'Você ficou sem vida' : record ? 'Novo recorde!' : 'Você sobreviveu!', results(points + ' pontos', [
+    ['Tempo em jogo', Math.min(SOLO.seconds, Math.floor(t)) + ' s'], ['Drones abatidos', kills], ['Defesas', blocks],
+    ['Precisão', Math.min(100, Math.round(100 * (kills + blocks) / Math.max(shots, 1))) + '%'], ['Recorde', best()],
+  ]), [['Jogar novamente', () => startSolo(useCamera, false, !useCamera || again)], ['Menu inicial', home]]);
+}
+const results = (headline, rows) => [
+  el('p', { className: 'headline', textContent: headline }),
+  el('dl', {}, ...rows.flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', { textContent: v })])),
+];
+
+// ---------- Duelo ----------
+const lobby = new Lobby({
+  async prepare() {
+    unlock(); enterFullscreen();
+    useCamera = true; gyro = false;
+    const vision = Promise.all([detector.load(), stage.loadStage()]).then(() => null, e => e);
+    try { if (!camera.on || camera.lost) await openCamera(); } catch (e) { throw new Error(cameraMessage(e)); }
+    const failed = await vision;
+    if (failed) { console.error(failed); throw new Error('Não foi possível carregar a detecção de jogadores. Verifique a internet e tente de novo.'); }
+  },
+  begin() {
+    dropGame(); duelEnd = null;
+    enterArena('duel');
+    game = new Duel(view, { room: lobby.room, detector, weapon: lobby.weapon, foe: lobby.foe, onhint: hint });
+    beginCount('Mire no adversário e segure ATIRAR.');
+  },
+  message(msg) {
+    if (mode !== 'duel' || !game) return;
+    if (msg.t === 'end') { if (!lobby.room.host) finishDuel(msg); return; }
+    if (['play', 'count', 'lost'].includes(state)) game.receive(msg);
+  },
+  lost() {
+    if (state !== 'play' && state !== 'count') return;
+    state = 'lost'; game.freeze(true);
+    popup('Reconectando…', p('A conexão com o adversário caiu. A partida está parada.'), [['Sair da partida', quitDuel]]);
+  },
+  back() {
+    if (duelEnd && lobby.room.host) { lobby.room.send(duelEnd); return; }
+    if (state !== 'lost') return;
+    closePopup(); game.freeze(false); beginCount('Conexão restabelecida!');
+  },
+  gone(reason) {
+    if (state === 'home') return;
+    home(); popup('Fim do duelo', p(reason), [['Menu inicial', closePopup]]);
+  },
+  left() { if (state === 'home') closeCamera(); },
+  home,
+});
+
+function openLobby(code) { unlock(); lobby.show(code); }
+function quitDuel() { lobby.reset(); home(); }
+function askQuit() {
+  // O duelo não pausa: o adversário continua jogando.
+  popup('Sair do duelo?', p('A partida continua enquanto esta janela estiver aberta.'), [['Voltar ao duelo', closePopup], ['Sair da partida', quitDuel]]);
+}
+function finishDuel(final) {
+  if (state === 'end' || state === 'home') return;
+  const outcome = game.rules.finish(final), s = game.stats();
+  if (lobby.room.host) { duelEnd = { t: 'end', ...game.rules.final }; lobby.room.send(duelEnd); }
+  state = 'end'; view.held = false; finger = null;
+  lobby.settle();
+  sfx.end(outcome !== 'lose'); vibrate(outcome === 'win' ? [80, 60, 80, 60, 200] : 300);
+  popup({ win: 'Você venceu!', lose: 'Você perdeu', draw: 'Empate' }[outcome], results(`${s.kills} × ${s.deaths}`, [
+    ['Seus abates', s.kills], ['Abates de ' + game.foeName, s.deaths], ['Acertos na cabeça', s.heads], ['Precisão', s.accuracy + '%'],
+  ]), [['Revanche', () => { closePopup(); dropGame(); arena.hidden = true; $('home').hidden = false; state = 'home'; lobby.rematch(); }], ['Menu inicial', quitDuel]]);
+}
+
+// ---------- Comandos ----------
+function hint(message, seconds) { $('hint').textContent = message; hintUntil = performance.now() + seconds * 1000; }
+function setScope(on, silent) {
+  scoped = on;
+  $('scope').setAttribute('aria-pressed', String(on));
+  $('scopeText').textContent = on ? String(game?.zoomLevel ?? 1.6).replace('.', ',') + '×' : 'MIRA';
+  if (!silent) sfx.scope(on);
+}
+const canAct = () => state === 'play' && !sideways;
+function point(e) {
+  const r = arena.getBoundingClientRect();
+  view.aimX = clamp(e.clientX - r.left, 0, view.w); view.aimY = clamp(e.clientY - r.top, 0, view.h);
+}
+const freeAim = () => mode === 'solo' && !gyro;
+function down(e) {
+  if (!canAct() || finger !== null || e.button > 0) return;
+  e.preventDefault();
+  if (freeAim() && e.currentTarget !== $('fire')) point(e);
+  finger = e.pointerId;
+  e.currentTarget.setPointerCapture(finger);
+  view.held = !freeAim() || e.currentTarget === $('fire');
+  if (game.press) game.press(); else game.fire();
+}
+$('fx').onpointerdown = $('fire').onpointerdown = down;
+$('fx').onpointermove = e => { if (freeAim() && (e.pointerType === 'mouse' || e.pointerId === finger)) point(e); };
+for (const type of ['pointerup', 'pointercancel', 'blur']) {
+  addEventListener(type, e => { if (type === 'blur' || e.pointerId === finger) { view.held = false; finger = null; } });
+}
+// pointerdown: responde na hora, mesmo com outro dedo segurando ATIRAR.
+$('scope').onpointerdown = () => { if (canAct()) setScope(!scoped); };
+$('reload').onpointerdown = () => { if (canAct()) game.reload?.(); };
+$('shield').onpointerdown = () => { if (canAct()) game.shield?.(); };
+$('align').onclick = () => { if (game?.center) { game.center(); hint('Mira centralizada', 1); } };
+$('pause').onclick = () => mode === 'duel' ? askQuit() : pauseSolo();
+$('duel').onclick = () => openLobby();
+$('ar').onclick = () => startSolo(true);
+$('train').onclick = () => startSolo(false);
+$('info').onclick = howTo;
+$('audioBtn').onclick = () => { toggleSound(); soundUI(); };
+addEventListener('contextmenu', e => { if (!arena.hidden) e.preventDefault(); });
+addEventListener('keydown', e => {
+  if (arena.hidden) return;
+  if (e.key === 'Escape') mode === 'duel' ? askQuit() : pauseSolo();
+  if (!canAct() || !$('overlay').hidden) return;
+  const k = e.key.toLowerCase();
+  if (k === 'm' && !e.repeat) setScope(!scoped);
+  if (k === 'r') game.reload?.();
+  if (k === 'e') game.shield?.();
+  if (e.code === 'Space') { e.preventDefault(); if (game.press && !e.repeat) game.press(); else game.fire(); }
+});
+
+// ---------- Sair e voltar ao navegador ----------
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) {
+    view.held = false;
+    if (mode === 'solo') { if (state === 'loading') home(); else pauseSolo(); }
+    return;
+  }
+  if (!camera.on) return;
+  keepAwake();
+  if (!camera.lost) return;
+  try { await camera.video.play(); } catch { /* reabre abaixo */ }
+  if (camera.lost) openCamera().catch(() => hint('A câmera parou. Saia e entre de novo.', 5));
+});
+addEventListener('pagehide', () => { lobby.room?.send({ t: 'ping' }); if (mode === 'solo') pauseSolo(); });
+
+// ---------- Laço ----------
+function resize() {
+  if (arena.hidden) return;
+  sideways = innerWidth > innerHeight && matchMedia('(pointer:coarse)').matches;
+  arena.classList.toggle('landscape', sideways);
+  view.held = false; finger = null;
+  view.w = arena.clientWidth; view.h = arena.clientHeight;
+  view.aimX = view.w / 2; view.aimY = view.h / 2;
+  hud.resizeHud(view.w, view.h); stage.resizeStage(view.w, view.h);
+  if (!useCamera) hud.paintSkyline($('sky'), view.w, view.h);
+}
+addEventListener('resize', resize);
+
+function paintClock() {
+  const total = mode === 'duel' ? DUEL.seconds : SOLO.seconds, left = Math.ceil(game.left);
+  $('timer').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  $('timebar').style.transform = `scaleX(${game.left / total})`;
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (state !== 'count' && state !== 'play') return;
+  const real = Math.max(0, (now - prev) / 1000);
+  prev = now;
+  if (mode === 'solo' && sideways) return;
+  if (now > hintUntil) { $('hint').textContent = ''; hintUntil = Infinity; }
+  if (state === 'count') {
+    const n = Math.ceil(countdown);
+    countdown -= real;
+    if (countdown <= 0) { state = 'play'; $('count').textContent = ''; hintUntil = now + 2300; sfx.go(); }
+    else { if (n !== Math.ceil(countdown)) { $('count').textContent = Math.ceil(countdown); sfx.tick(); } return; }
+  }
+  // Solo limita o passo para não pular colisões; o duelo segue o tempo real, igual ao do adversário.
+  const dt = mode === 'solo' ? Math.min(real, .08) : real;
+  zoom += ((scoped ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 18));
+  const mag = 1 + zoom * (game.zoomLevel - 1);
+  (useCamera ? camera.video : $('sky')).style.transform = `scale(${mag})`;
+  hud.clearHud();
+  const result = game.frame(dt, zoom);
+  paintClock();
+  if (result === 'end') mode === 'duel' ? finishDuel() : finishSolo();
+}
+
+soundUI();
+$('best').textContent = best();
+const invited = cleanCode(new URLSearchParams(location.search).get('sala'));
+if (invited) openLobby(invited);
+requestAnimationFrame(loop);
+stage.loadStage().catch(() => {}); // adianta o carregamento; startSolo mostra o erro se falhar

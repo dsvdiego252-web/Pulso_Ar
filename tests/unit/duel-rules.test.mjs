@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DuelRules } from '../../public/js/duel-rules.js';
+import { DUEL, WEAPONS } from '../../public/js/config.js';
+
+const make = (o = {}) => new DuelRules({ host: true, weapon: 'pulse', foeWeapon: 'sniper', ...o });
+const run = (r, seconds) => { const all = []; for (let t = 0; t < seconds; t += .05) all.push(...r.tick(.05)); return all; };
+
+test('dano vem da tabela local, não da mensagem', () => {
+  const r = make();
+  const ack = r.takeHit({ damage: 9999, head: false });
+  assert.equal(ack.damage, WEAPONS.sniper.far);
+  assert.equal(r.me.hp, DUEL.hp - WEAPONS.sniper.far);
+});
+
+test('tiro na cabeça de precisão abate, espera e volta protegido', () => {
+  const r = make();
+  assert.equal(r.takeHit({ head: true }).result, 'down');
+  assert.equal(r.me.deaths, 1);
+  assert.equal(r.shoot(), null);
+  assert.equal(r.takeHit({ head: true }).result, 'none');
+  assert.ok(run(r, DUEL.respawn + .1).includes('respawn'));
+  assert.equal(r.me.hp, DUEL.hp);
+  assert.equal(r.takeHit({}).result, 'immune');
+  run(r, DUEL.immunity);
+  assert.equal(r.takeHit({}).result, 'hit');
+});
+
+test('cadência impossível é descartada', () => {
+  const r = make({ foeWeapon: 'pulse' });
+  const hits = Array.from({ length: 50 }, () => r.takeHit({})).filter(a => a.result === 'hit');
+  assert.equal(hits.length, 3);
+});
+
+test('escudo bloqueia, impede de atirar e tem recarga', () => {
+  const r = make();
+  assert.ok(r.shield());
+  assert.equal(r.takeHit({ head: true }).result, 'shield');
+  assert.equal(r.shoot(), null);
+  run(r, DUEL.shieldTime + .1);
+  assert.equal(r.shoot(), 'shot');
+  assert.equal(r.shield(), false);
+  run(r, DUEL.shieldCooldown);
+  assert.ok(r.shield());
+});
+
+test('munição acaba e recarrega', () => {
+  const r = make({ weapon: 'sniper' });
+  for (let i = 0; i < WEAPONS.sniper.mag; i++) { assert.equal(r.shoot(), 'shot'); assert.equal(r.shoot(), null); run(r, 1.2); }
+  assert.equal(r.shoot(), 'empty');
+  assert.ok(r.reload());
+  assert.ok(run(r, WEAPONS.sniper.reload + .1).includes('reloaded'));
+  assert.equal(r.shoot(), 'shot');
+});
+
+test('só o anfitrião encerra, por limite ou por tempo', () => {
+  const host = make(), guest = make({ host: false });
+  host.sync({ hp: 0, deaths: DUEL.limit });
+  assert.ok(host.tick(.01).includes('end'));
+  assert.ok(!run(guest, DUEL.seconds + 5).includes('end'));
+  assert.ok(run(make(), DUEL.seconds + .1).includes('end'));
+});
+
+test('os dois lados chegam ao mesmo resultado', () => {
+  const host = make(), guest = make({ host: false });
+  host.me.deaths = 2; host.foe.deaths = 4;
+  assert.equal(host.finish(), 'win');
+  assert.equal(guest.finish(host.final), 'lose');
+  assert.deepEqual([guest.me.deaths, guest.foe.deaths], [4, 2]);
+});
+
+test('convidado acompanha o relógio sem encurtar a própria volta', () => {
+  const r = make({ host: false });
+  r.takeHit({ head: true });
+  r.sync({ hp: 100, deaths: 0, clock: 30 });
+  assert.equal(r.t, 30);
+  assert.ok(!run(r, DUEL.respawn - .5).includes('respawn'));
+  assert.ok(run(r, 1).includes('respawn'));
+});
+
+test('mensagens malformadas não quebram o estado', () => {
+  const r = make();
+  r.sync({ hp: 'x', deaths: -9, clock: NaN }); r.sync(); r.takeHit(); r.confirm();
+  assert.equal(r.foe.hp, 0); assert.equal(r.foe.deaths, 0);
+});
