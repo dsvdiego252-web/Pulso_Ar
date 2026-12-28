@@ -1,9 +1,9 @@
 // Cena 3D desenhada por cima da câmera: drones ao redor do jogador e a arma em primeira pessoa.
 import {
-  AmbientLight, DirectionalLight, GLTFLoader, HemisphereLight, MeshBasicMaterial, PerspectiveCamera, PMREMGenerator,
+  AmbientLight, DirectionalLight, GLTFLoader, Group, HemisphereLight, MeshBasicMaterial, PerspectiveCamera, PMREMGenerator,
   RoomEnvironment, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
 } from '../vendor/three-0.188.0.js';
-import { buildWeapon, LOOKS, MUZZLE_Z } from './weapon-model.js';
+import { LOOKS } from './arsenal.js';
 import { clamp } from './dom.js';
 
 const LONG_FOV = 58, DRONE_SCALE = .21;
@@ -11,7 +11,8 @@ export const DRONE_WIDTH = 5.3 * DRONE_SCALE; // metros virtuais, ponta a ponta
 
 const v = new Vector3();
 let halfTan = Math.tan(LONG_FOV * Math.PI / 360); // tangente de meio campo de visão vertical
-let renderer, world, eye, hands, handsEye, gun, model, alertLamp, w = 1, h = 1, weaponKey = 'pulse';
+let renderer, world, eye, hands, handsEye, gun, model, alertLamp, w = 1, h = 1, weaponKey = 'spark', wanted;
+const guns = new Map(); // arma → { model, tip } já carregados
 
 async function create() {
   renderer = new WebGLRenderer({ canvas: document.getElementById('stage'), alpha: true, antialias: true, powerPreference: 'high-performance' });
@@ -29,8 +30,9 @@ async function create() {
   eye = new PerspectiveCamera(LONG_FOV, 1, .05, 60);
   eye.rotation.order = 'YXZ';
   handsEye = new PerspectiveCamera(60, 1, .1, 20);
-  gun = buildWeapon();
-  hands.add(gun.group, new AmbientLight(0xffffff, .3));
+  gun = new Group();
+  gun.rotation.order = 'ZXY';
+  hands.add(gun, new AmbientLight(0xffffff, .3));
   alertLamp = new MeshBasicMaterial({ color: '#ff2246', toneMapped: false });
   model = (await new GLTFLoader().loadAsync('models/drone.glb')).scene;
   model.traverse(o => {
@@ -43,11 +45,36 @@ async function create() {
   });
   // Compila os materiais agora, para o primeiro quadro da partida não engasgar.
   world.add(model);
-  renderer.compile(world, eye); renderer.compile(hands, handsEye);
+  renderer.compile(world, eye);
   world.remove(model);
 }
 let loading;
 export const loadStage = () => loading ??= create().catch(e => { loading = null; throw e; });
+
+const BACK = -1.15, TIP = new Vector3(0, 0, -2.6); // distância da coronha até os olhos
+const fetching = new Map();
+export function loadWeapon(key) {
+  if (!fetching.has(key)) fetching.set(key, fetchWeapon(key).catch(e => { fetching.delete(key); throw e; }));
+  return fetching.get(key);
+}
+async function fetchWeapon(key) {
+  const [{ scene }] = await Promise.all([new GLTFLoader().loadAsync(`models/weapons/${key}.glb`), loadStage()]);
+  const { color, size, back, muzzle: [x, y] } = LOOKS[key];
+  scene.traverse(o => {
+    if (!o.isMesh) return;
+    if (o.material.name.endsWith('energia')) o.material = new MeshBasicMaterial({ color, toneMapped: false });
+    else o.material.metalness = Math.min(o.material.metalness, .5); // sem cenário para refletir, metal puro fica preto
+  });
+  const body = new Group();
+  body.add(scene);
+  body.rotation.y = Math.PI / 2; // a frente do modelo é +X; a da câmera, -Z
+  body.scale.setScalar(size);
+  body.position.z = BACK + back * size;
+  const holder = new Group();
+  holder.add(body);
+  guns.set(key, { model: holder, tip: new Vector3(0, y * size, body.position.z - x * size) });
+  gun.add(holder); renderer.compile(hands, handsEye); gun.remove(holder); // compila sem trocar a arma da mão
+}
 
 export function resizeStage(width, height) {
   w = width; h = height;
@@ -99,23 +126,26 @@ export function addDrone() {
 }
 
 export function setWeapon(key) {
-  weaponKey = LOOKS[key] ? key : 'pulse';
-  gun.lamp.color.set(LOOKS[weaponKey].color);
+  wanted = key;
+  if (guns.has(key)) { weaponKey = key; gun.clear(); gun.add(guns.get(key).model); return; }
+  // Ainda baixando: segue com a arma anterior na mão até chegar.
+  loadWeapon(key).then(() => { if (wanted === key) setWeapon(key); }, e => console.warn('Arma:', e.message));
 }
+export const colorOf = key => LOOKS[key].color;
 export const weaponColor = () => LOOKS[weaponKey].color;
 
 /** Desenha tudo e devolve onde está a ponta do cano na tela. */
 export function drawStage({ time, kick, zoom, sway, lower = 0 }) {
-  const g = gun.group, hide = clamp(zoom, 0, 1), scale = LOOKS[weaponKey].scale;
-  g.rotation.set(.08 + kick * .066 - lower * .5, .046 * (1 - hide) - sway * .095, -.095 * (1 - hide));
-  g.position.set((.655 + Math.sin(time * 1.9) * .017) * (1 - hide),
-    -2.0 + Math.sin(time * 3.1) * .021 - kick * .06 - .065 * hide - lower * 1.2, kick * .12);
-  g.scale.set(...scale);
+  const g = gun, hide = clamp(zoom, 0, 1);
+  const tall = Math.tan(handsEye.fov * Math.PI / 360); // a arma acompanha a altura visível, em pé ou deitado
+  g.rotation.set(.05 + kick * .066 - lower * .5, .1 * (1 - hide) - sway * .095, -.06 * (1 - hide));
+  g.position.set((.42 + Math.sin(time * 1.9) * .012) * (1 - hide),
+    -.36 - .93 * tall + Math.sin(time * 3.1) * .014 - kick * .04 - .3 * hide - lower * 1.2, kick * .1);
   g.updateMatrixWorld();
   renderer.clear();
   renderer.render(world, eye);
   renderer.clearDepth();
   renderer.render(hands, handsEye);
-  v.set(0, 0, MUZZLE_Z).applyMatrix4(g.matrixWorld).project(handsEye);
+  v.copy(guns.get(weaponKey)?.tip ?? TIP).applyMatrix4(g.matrixWorld).project(handsEye);
   return [(v.x + 1) * w / 2, (1 - v.y) * h / 2];
 }

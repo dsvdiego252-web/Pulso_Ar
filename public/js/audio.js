@@ -43,9 +43,12 @@ function hiss(cutoff, len, vol) {
 }
 
 export const sfx = {
-  shot(kind = 'pulse') {
-    if (kind === 'sniper') { tone(1700, 60, .42, .16); hiss(5200, .3, .12); }
-    else if (kind === 'scatter') { tone(420, 34, .3, .22); hiss(2400, .28, .22); }
+  shot(kind) {
+    if (kind === 'ion') { tone(1500, 210, .1, .13); }
+    else if (kind === 'eclipse') { tone(310, 48, .5, .24); tone(620, 90, .3, .1, 'square'); hiss(1500, .35, .16); }
+    else if (kind === 'nova') { tone(900, 30, .7, .24); tone(1800, 240, .4, .1); hiss(3800, .6, .22); }
+    else if (kind === 'prism') { tone(1700, 60, .42, .16); hiss(5200, .3, .12); }
+    else if (kind === 'vortex') { tone(420, 34, .3, .22); hiss(2400, .28, .22); }
     else { tone(1030, 52, .18, .15); tone(175, 40, .11, .15); }
   },
   empty() { tone(190, 150, .05, .1, 'square'); },

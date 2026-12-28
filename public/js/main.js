@@ -1,5 +1,5 @@
 // Controlador: estados da tela, laço de animação e comandos.
-import { DUEL, SOLO } from './config.js';
+import { DUEL, SOLO, WEAPONS } from './config.js';
 import { $, clamp, closePopup, el, popup, store, vibrate } from './dom.js';
 import { sfx, soundOn, toggleSound, unlock } from './audio.js';
 import { camera, closeCamera, hasMotion, keepAwake, openCamera, startMotion, stopMotion } from './camera.js';
@@ -42,11 +42,11 @@ function howTo() {
   popup('Como jogar', [
     p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Acertar a cabeça tira mais vida.'),
     p(b('Vitória'), ` · Vence quem fizer ${DUEL.limit} abates primeiro ou tiver mais abates em ${DUEL.seconds / 60} minutos. Abatido, você volta em ${DUEL.respawn} segundos.`),
-    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, pentes, escudo e uma arma especial aparecem na tela. Mantenha na mira para pegar.'),
+    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, pentes, escudo e as armas Eclipse e Supernova aparecem na tela. Mantenha na mira para pegar.'),
     p(b('Em pé ou deitado'), ' · Segure o celular como preferir e vire quando quiser. Se a tela não girar, ligue a rotação automática do aparelho.'),
     p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A mira aproxima e aumenta o alcance.'),
     p(b('Atenção'), ' · A câmera reconhece pessoas, não rostos: qualquer pessoa na mira conta como o adversário. Jogue só os dois na área.'),
-    p(b('Solo'), ` · Derrube drones por ${SOLO.seconds} segundos. Com a câmera, gire o celular para mirar; no treino, toque nos drones.`),
+    p(b('Solo'), ` · Derrube drones por ${SOLO.seconds} segundos. A arma melhora conforme você abate. Com a câmera, gire o celular para mirar; no treino, toque nos drones.`),
     p(b('Segurança'), ' · Jogue em local aberto e plano, longe de ruas e escadas. As imagens da câmera não saem do seu aparelho.'),
   ], [['Entendi', closePopup]]);
 }
@@ -96,7 +96,7 @@ async function startSolo(withCamera, resume = false, motionWanted = true) {
   // O pedido de movimento vem primeiro: só vale dentro do toque, e a tela cheia consome esse toque.
   const moving = withCamera && motionWanted ? startMotion() : Promise.resolve(false);
   if (withCamera) enterFullscreen();
-  const loading = stage.loadStage().then(() => null, e => e);
+  const loading = stage.loadWeapon(SOLO.levels[0].weapon).then(() => null, e => e);
   if (withCamera) {
     try { if (!await openCamera(pauseSolo)) return; }
     catch (e) {
@@ -153,7 +153,7 @@ const lobby = new Lobby({
   async prepare() {
     unlock(); enterFullscreen();
     useCamera = true; gyro = false;
-    const vision = Promise.all([detector.load(), stage.loadStage()]).then(() => null, e => e);
+    const vision = Promise.all([detector.load(), stage.loadWeapon(lobby.weapon)]).then(() => null, e => e);
     try { if (!camera.on || camera.lost) await openCamera(); } catch (e) { throw new Error(cameraMessage(e)); }
     const failed = await vision;
     if (failed) { console.error(failed); throw new Error('Não foi possível carregar a detecção de jogadores. Verifique a internet e tente de novo.'); }
@@ -161,6 +161,7 @@ const lobby = new Lobby({
   begin(withField) {
     dropGame(); duelEnd = null;
     enterArena('duel');
+    if (withField) for (const key of Object.keys(WEAPONS)) if (WEAPONS[key].item) stage.loadWeapon(key).catch(() => {});
     game = new Duel(view, { room: lobby.room, detector, weapon: lobby.weapon, foe: lobby.foe, onhint: hint, field: withField ? field : null });
     beginCount(withField ? 'Procure itens nos lugares escaneados!' : 'Mire no adversário e segure ATIRAR.');
   },
@@ -349,4 +350,4 @@ $('best').textContent = best();
 const invited = cleanCode(new URLSearchParams(location.search).get('sala'));
 if (invited) openLobby(invited);
 requestAnimationFrame(loop);
-stage.loadStage().catch(() => {}); // adianta o carregamento; startSolo mostra o erro se falhar
+stage.loadWeapon(SOLO.levels[0].weapon).catch(() => {}); // adianta o carregamento; startSolo mostra o erro se falhar

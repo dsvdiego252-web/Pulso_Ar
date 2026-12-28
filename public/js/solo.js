@@ -1,12 +1,12 @@
 // Modo solo: drones em volta do jogador por 60 segundos.
-import { SOLO } from './config.js';
+import { SOLO, WEAPONS } from './config.js';
 import { $, clamp, TAU, vibrate } from './dom.js';
 import { sfx } from './audio.js';
 import { centerMotion, motion } from './camera.js';
 import * as hud from './hud.js';
 import * as stage from './stage.js';
 
-const PITCH_LIMIT = 1.2, LIME = '#c2ff40';
+const PITCH_LIMIT = 1.2;
 
 export class Solo {
   constructor(view, { gyro }) {
@@ -21,7 +21,7 @@ export class Solo {
     this.damageAt = -5;
     this.attackAt = 4;
     this.yaw = this.pitch = 0;
-    stage.setWeapon('pulse');
+    this.level = -1; this.upgrade();
     hud.clearEffects();
     this.showStats();
   }
@@ -35,6 +35,21 @@ export class Solo {
     $('hp').textContent = this.hp;
     $('health').style.width = this.hp + '%';
     $('vitals').style.color = this.hp > 50 ? 'var(--lime)' : this.hp > 20 ? '#ffb74b' : '#ff416a';
+  }
+
+  get gear() { return SOLO.levels[this.level]; }
+  /** Troca de arma conforme os abates. */
+  upgrade() {
+    const next = SOLO.levels.findLastIndex(l => this.kills >= l.kills);
+    if (next === this.level) return;
+    const first = this.level < 0;
+    this.level = next;
+    stage.setWeapon(this.gear.weapon);
+    const after = SOLO.levels[next + 1];
+    if (after) stage.loadWeapon(after.weapon).catch(() => {});
+    if (first) return;
+    hud.label(this.view.w / 2, this.view.h * .3, WEAPONS[this.gear.weapon].name.toUpperCase() + '!', stage.colorOf(this.gear.weapon));
+    sfx.pick(); vibrate([40, 40, 90]);
   }
 
   spawn() {
@@ -83,12 +98,13 @@ export class Solo {
   }
 
   fire() {
-    if (this.t - this.lastShot < .13) return;
+    if (this.t - this.lastShot < Math.min(.13, this.gear.interval)) return;
     const { aimX: x, aimY: y } = this.view;
     this.lastShot = this.t;
     this.shots++;
-    sfx.shot('pulse');
-    hud.beam(x, y, LIME);
+    const { weapon, blast } = this.gear, color = stage.colorOf(weapon);
+    sfx.shot(weapon);
+    hud.beam(x, y, color, blast / 5);
     const hit = this.target(x, y);
     if (!hit) { this.streak = 0; return; }
     vibrate(15);
@@ -97,13 +113,20 @@ export class Solo {
       hud.burst(x, y); hud.label(x, y, 'DEFESA'); sfx.guard();
       return;
     }
+    // A explosão alcança os drones em volta do alvo.
+    const { x: cx, y: cy } = hit.at;
+    this.drop(hit, color);
+    if (blast) for (const d of this.drones.filter(d => !d.at.behind && Math.hypot(d.at.x - cx, d.at.y - cy) < blast)) this.drop(d, color);
+    sfx.boom();
+    this.showStats(); this.upgrade();
+  }
+  drop(d, color) {
     this.kills++; this.streak++;
     const bonus = Math.min(5, this.streak) * 100;
     this.points += bonus;
-    hit.body.remove();
-    this.drones.splice(this.drones.indexOf(hit), 1);
-    hud.burst(hit.at.x, hit.at.y, LIME, 26); hud.label(hit.at.x, hit.at.y, '+' + bonus); sfx.boom();
-    this.showStats();
+    d.body.remove();
+    this.drones.splice(this.drones.indexOf(d), 1);
+    hud.burst(d.at.x, d.at.y, color, 26); hud.label(d.at.x, d.at.y, '+' + bonus);
   }
 
   visible(p, margin = 12) {
@@ -157,7 +180,7 @@ export class Solo {
     stage.look(this.yaw, this.pitch, mag);
     if (this.drones.length < Math.min(5, 3 + Math.floor(this.t / 20))) this.spawn();
     for (const d of this.drones) this.move(d, dt);
-    if (view.held && this.t - this.lastShot > SOLO.interval) this.fire();
+    if (view.held && this.t - this.lastShot > this.gear.interval) this.fire();
     this.attacks();
 
     const since = this.t - this.lastShot;

@@ -14,6 +14,10 @@ O jogo funciona com o celular em pé ou deitado, e dá para virar no meio da par
 
 Dá para instalar como aplicativo: botão **Instalar no celular** na tela inicial (no iPhone, Compartilhar > Adicionar à Tela de Início). Com internet, `sw.js` sempre busca o código mais novo; sem internet, o treino e o solo continuam funcionando.
 
+## Armas
+
+Os modelos vêm do pacote Pulso-Arsenal (`assets/Pulso-Arsenal.blend` e `.py`). Quatro são escolhidas na sala; Eclipse e Supernova só aparecem escondidas no campo; no solo, as seis vêm em progressão. Dano e cadência ficam em `config.js`, e a aparência em `arsenal.js`. Para trocar os modelos: `node scripts/weapons.mjs <pasta com os GLB>`.
+
 ## Rodar no computador
 
 Não há etapa de compilação. Com o Node 20 ou mais novo:

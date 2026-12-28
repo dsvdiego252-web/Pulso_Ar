@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { DuelRules } from '../../public/js/duel-rules.js';
 import { DUEL, WEAPONS } from '../../public/js/config.js';
 
-const make = (o = {}) => new DuelRules({ host: true, weapon: 'pulse', foeWeapon: 'sniper', ...o });
+const make = (o = {}) => new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'prism', ...o });
 const run = (r, seconds) => { const all = []; for (let t = 0; t < seconds; t += .05) all.push(...r.tick(.05)); return all; };
 
 test('dano vem da tabela local, não da mensagem', () => {
   const r = make();
   const ack = r.takeHit({ damage: 9999, head: false });
-  assert.equal(ack.damage, WEAPONS.sniper.far);
-  assert.equal(r.me.hp, DUEL.hp - WEAPONS.sniper.far);
+  assert.equal(ack.damage, WEAPONS.prism.far);
+  assert.equal(r.me.hp, DUEL.hp - WEAPONS.prism.far);
 });
 
 test('tiro na cabeça de precisão abate, espera e volta protegido', () => {
@@ -27,7 +27,7 @@ test('tiro na cabeça de precisão abate, espera e volta protegido', () => {
 });
 
 test('cadência impossível é descartada', () => {
-  const r = make({ foeWeapon: 'pulse' });
+  const r = make({ foeWeapon: 'spark' });
   const hits = Array.from({ length: 50 }, () => r.takeHit({})).filter(a => a.result === 'hit');
   assert.equal(hits.length, 3);
 });
@@ -45,11 +45,11 @@ test('escudo bloqueia, impede de atirar e tem recarga', () => {
 });
 
 test('munição acaba e recarrega', () => {
-  const r = make({ weapon: 'sniper' });
-  for (let i = 0; i < WEAPONS.sniper.mag; i++) { assert.equal(r.shoot(), 'shot'); assert.equal(r.shoot(), null); run(r, 1.2); }
+  const r = make({ weapon: 'prism' });
+  for (let i = 0; i < WEAPONS.prism.mag; i++) { assert.equal(r.shoot(), 'shot'); assert.equal(r.shoot(), null); run(r, 1.2); }
   assert.equal(r.shoot(), 'empty');
   assert.ok(r.reload());
-  assert.ok(run(r, WEAPONS.sniper.reload + .1).includes('reloaded'));
+  assert.ok(run(r, WEAPONS.prism.reload + .1).includes('reloaded'));
   assert.equal(r.shoot(), 'shot');
 });
 
@@ -82,4 +82,18 @@ test('mensagens malformadas não quebram o estado', () => {
   const r = make();
   r.sync({ hp: 'x', deaths: -9, clock: NaN }); r.sync(); r.takeHit(); r.confirm();
   assert.equal(r.foe.hp, 0); assert.equal(r.foe.deaths, 0);
+});
+
+test('rajada: três tiros por toque, pausa, e o adversário aceita a cadência certa', () => {
+  const a = make({ weapon: 'ion' }), b = make({ foeWeapon: 'ion' });
+  const w = WEAPONS.ion, times = [];
+  b.budget = b.foeCap;
+  let refused = 0;
+  for (let t = 0; t < 3; t += .01) {
+    a.tick(.01); b.tick(.01); b.me.hp = DUEL.hp;
+    if (a.shoot() === 'shot') { times.push(a.t); if (b.takeHit({}).result !== 'hit') refused++; }
+  }
+  assert.equal(refused, 0);
+  const gaps = times.slice(1).map((t, i) => t - times[i]);
+  gaps.slice(0, 8).forEach((g, i) => assert.ok(Math.abs(g - (i % 3 === 2 ? w.pause : w.interval)) < .03, `intervalo ${i}: ${g}`));
 });

@@ -119,7 +119,8 @@ export function brackets(x, y, bw, bh, locked, tag) {
 const ICONS = {
   life: new Path2D('M-5-15H5V-5H15V5H5V15H-5V5H-15V-5H-5Z'),
   ammo: new Path2D('M-13-9Q-9-19-5-9V13H-13ZM-3-9Q1-19 5-9V13H-3ZM7-9Q11-19 15-9V13H7Z'),
-  bolt: new Path2D('M4-18-12 3H-2L-4 18 13-5H2Z'),
+  eclipse: new Path2D('M5-17A17 17 0 1 0 5 17 13 17 0 0 1 5-17ZM9-6A6 6 0 1 1 9 6 6 6 0 0 1 9-6Z'),
+  nova: new Path2D('M0-19 4-5 15-13 7-2 19 3 6 5 9 18 0 8-9 18-6 5-19 3-7-2-15-13-4-5Z'),
   shield: new Path2D('M0-17 14-11V0Q13 11 0 18-13 11-14 0V-11Z'),
 };
 /** Item escondido, flutuando sobre o lugar reconhecido. progress: quanto falta para pegar. */

@@ -64,7 +64,7 @@ try {
   await beto.click('#join');
   await Promise.all([ana, beto].map(p => p.waitForSelector('#match:not([hidden])')));
   assert.match(await ana.textContent('#foeInfo'), /<b>Beto/); // nome entra como texto
-  await ana.click('#w-sniper');
+  await ana.click('#w-prism');
   await shot(ana, '3-armas');
 
   // Um terceiro aparelho não entra.

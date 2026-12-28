@@ -61,9 +61,28 @@ async function withSensor() {
   assert.ok(await p.locator('#home').isVisible());
   assert.equal(await p.evaluate(() => document.querySelector('video').srcObject), null);
 }
+// A arma melhora com os abates, e as mais fortes atingem os drones em volta do alvo.
+async function progress() {
+  const p = await open();
+  const seen = await p.evaluate(async () => {
+    const [{ Solo }, stage, { SOLO }] = await Promise.all([import('./js/solo.js'), import('./js/stage.js'), import('./js/config.js')]);
+    await stage.loadStage(); stage.resizeStage(400, 800);
+    const view = { w: 400, h: 800, aimX: 200, aimY: 400 }, s = new Solo(view, { gyro: false }), out = [];
+    const drone = x => ({ at: { x, y: 400 }, size: 60, body: { remove() {} } });
+    for (const { kills } of SOLO.levels) {
+      s.kills = kills; s.upgrade(); s.t += 5;
+      await stage.loadWeapon(s.gear.weapon);
+      s.drones = [drone(200), drone(245), drone(310), drone(385)];
+      s.fire();
+      out.push([s.gear.weapon, 4 - s.drones.length]);
+    }
+    return out;
+  });
+  assert.deepEqual(seen, [['spark', 1], ['ion', 1], ['vortex', 2], ['prism', 2], ['eclipse', 3], ['nova', 4]]);
+}
 try {
-  await Promise.all([training(), withSensor()]);
+  await Promise.all([training(), withSensor(), progress()]);
   assert.deepEqual(errors, []);
-  console.log('Solo completo: treino, pausa, dano, fim, sensor, luneta e saída.');
+  console.log('Solo completo: treino, pausa, dano, fim, sensor, luneta, armas e saída.');
 } catch (e) { console.error(e, errors); process.exitCode = 1; }
 finally { await browser.close(); server.kill(); }

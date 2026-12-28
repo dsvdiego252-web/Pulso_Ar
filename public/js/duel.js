@@ -47,10 +47,11 @@ export class Duel {
     if (!result) return;
     this.pressed = false;
     if (result === 'empty') { sfx.empty(); this.reload(); return; }
-    const { w, h } = this.view, scatter = this.weaponKey === 'scatter';
+    const { w, h } = this.view, { spread, item } = this.rules.weapon;
     this.lastShot = this.rules.t;
     sfx.shot(this.weaponKey);
-    hud.beam(w / 2, h / 2, stage.weaponColor(), scatter ? 46 : 0);
+    hud.beam(w / 2, h / 2, stage.weaponColor(), spread * 2);
+    if (item) hud.burst(w / 2, h / 2, stage.weaponColor(), 22);
     vibrate(12);
     const target = this.aim();
     if (target) this.claim(target);
@@ -183,7 +184,7 @@ export class Duel {
     const events = this.frozen ? [] : r.tick(dt);
     if (events.includes('respawn')) { sfx.go(); this.onhint('De volta! Protegido por instantes.', 2); this.report(); }
     if (events.length) this.show();
-    if (view.held && !r.down) this.fire();
+    if ((view.held || r.burstLeft) && !r.down) this.fire(); // a rajada termina mesmo se soltar o botão
     if (r.t - this.lastReport > 1) this.report();
 
     const mag = 1 + zoom * (this.zoomLevel - 1);
@@ -205,7 +206,7 @@ export class Duel {
     if (r.shielded) hud.shieldGlow(r.t);
     hud.drawEffects(dt, muzzle);
     hud.damageFlash(r.t - this.damageAt, this.damage);
-    if (!r.down) hud.reticle(w / 2, h / 2, !!target, zoom, this.weaponKey === 'scatter' ? 22 : 0);
+    if (!r.down) hud.reticle(w / 2, h / 2, !!target, zoom, r.weapon.spread);
 
     $('downed').hidden = !r.down;
     if (r.down) $('backIn').textContent = Math.ceil(r.me.backAt - r.t);

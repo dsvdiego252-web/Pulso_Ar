@@ -65,7 +65,7 @@ try {
   for (let i = 0; i < 300 && found.size < 2; i++) {
     for (const p of [ana, beto]) {
       const text = await p.textContent('#hint');
-      if (!found.has(p) && /vida!|pentes!|especial|recarregado/.test(text)) { found.set(p, text); await shot(p, '4-item-' + (p === ana ? 'anfitriao' : 'convidado')); step((p === ana ? 'Ana: ' : 'Beto: ') + text); }
+      if (!found.has(p) && /vida!|pentes!|Eclipse|Supernova|recarregado/.test(text)) { found.set(p, text); await shot(p, '4-item-' + (p === ana ? 'anfitriao' : 'convidado')); step((p === ana ? 'Ana: ' : 'Beto: ') + text); }
     }
     await ana.waitForTimeout(150);
   }

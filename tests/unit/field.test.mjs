@@ -85,20 +85,21 @@ test('em milhares de sorteios nenhum item volta ao lugar de onde saiu', () => {
 });
 
 test('efeitos dos itens e munição limitada', () => {
-  const r = new DuelRules({ host: true, weapon: 'pulse', foeWeapon: 'pulse', field: true });
+  const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true });
   r.me.hp = 70; r.pick('life'); assert.equal(r.me.hp, DUEL.hp);
   r.reserve = 0; r.ammo = 0;
-  r.reload(); assert.equal(r.reloadUntil - r.t, WEAPONS.pulse.reload * FIELD.slow);
-  r.pick('ammo'); assert.deepEqual([r.reserve, r.ammo, r.reloading], [FIELD.mags, WEAPONS.pulse.mag, false]);
+  r.reload(); assert.equal(r.reloadUntil - r.t, WEAPONS.spark.reload * FIELD.slow);
+  r.pick('ammo'); assert.deepEqual([r.reserve, r.ammo, r.reloading], [FIELD.mags, WEAPONS.spark.mag, false]);
   r.reload(); assert.equal(r.reserve, FIELD.mags); // cheia: não gasta
   r.shield(); r.t += 5; r.pick('shield'); assert.equal(r.shield(), true);
-  r.t += 5; r.pick('bolt'); assert.equal(r.weaponKey, 'bolt');
+  r.t += 5; r.pick('nova'); assert.equal(r.weaponKey, 'nova');
+  assert.equal(r.pick('prism'), false); // arma comum não é item
   r.me.hp = 1; r.budget = 3; r.takeHit({ near: true });
-  assert.equal(r.weaponKey, 'pulse');
+  assert.equal(r.weaponKey, 'spark');
   assert.equal(r.pick('life'), false);
-  const free = new DuelRules({ host: true, weapon: 'pulse', foeWeapon: 'pulse' });
-  free.reserve = 0; free.ammo = 0; free.reload(); assert.equal(free.reloadUntil, WEAPONS.pulse.reload);
-  free.sync({ weapon: 'bolt' }); assert.equal(free.foeWeaponKey, 'pulse'); // sem campo não há arma especial
+  const free = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark' });
+  free.reserve = 0; free.ammo = 0; free.reload(); assert.equal(free.reloadUntil, WEAPONS.spark.reload);
+  free.sync({ weapon: 'nova' }); assert.equal(free.foeWeaponKey, 'spark'); // sem campo não há arma especial
 });
 
 test('o envio do campo recupera partes perdidas', async t => {

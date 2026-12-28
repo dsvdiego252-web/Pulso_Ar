@@ -4,7 +4,8 @@ import { FIELD } from './config.js';
 export const ITEMS = {
   life: { name: 'VIDA', got: `+${FIELD.life} de vida!`, color: '#ff5f77' },
   ammo: { name: 'MUNIÇÃO', got: `+${FIELD.mags} pentes!`, color: '#ffd23e' },
-  bolt: { name: 'RELÂMPAGO', got: 'Arma especial até ser abatido!', color: '#ff5cf0' },
+  eclipse: { name: 'ECLIPSE', got: 'Eclipse! Sua até ser abatido.', color: '#c07aff' },
+  nova: { name: 'SUPERNOVA', got: 'Supernova! Sua até ser abatido.', color: '#ffb43c' },
   shield: { name: 'ESCUDO', got: 'Escudo recarregado!', color: '#38e8ff' },
 };
 

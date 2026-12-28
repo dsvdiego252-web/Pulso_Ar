@@ -134,7 +134,7 @@ input:focus-visible{outline:3px solid var(--lime);outline-offset:1px}
 #foeInfo{font-weight:800}
 #foeInfo:before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:#ffb74b;margin-right:9px}
 #foeInfo.ok:before{background:var(--lime)}
-#weapons{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#weapons{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 #lobby .weapon{flex-direction:column;gap:2px;padding:10px 6px;justify-content:flex-start;min-height:84px;line-height:1.25}
 .weapon b{font-size:14px}.weapon span{font-size:12px;font-weight:500;color:#cfc8ee}
 .weapon[aria-pressed=true]{border-color:var(--lime);background:#2c3a1c;box-shadow:inset 0 0 0 1px var(--lime)}
@@ -217,3 +217,5 @@ h2{font-size:25px;margin:6px 0}
 #install svg{width:19px;height:19px}
 #desc ol{margin:0;padding-left:22px;display:grid;gap:10px}
 @media(max-height:540px) and (orientation:landscape){#home #install{min-height:34px;padding:2px}}
+.weapon img{width:100%;max-width:130px;height:58px;object-fit:contain;pointer-events:none}
+@media(max-height:500px) and (orientation:landscape){#weapons{grid-template-columns:repeat(4,1fr)}}

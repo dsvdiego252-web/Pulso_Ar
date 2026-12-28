@@ -10,15 +10,18 @@ export const DUEL = {
   shieldCooldown: 14, // recarga do escudo
 };
 
-// tolerance: folga da mira, em fração da área analisada pela câmera.
-// near: dano à queima-roupa; far: dano de longe. Só o canhão perde força com a distância.
+// tolerance: folga da mira, em fração da área analisada pela câmera; spread: a mesma folga desenhada na tela.
+// near: dano à queima-roupa; far: dano de longe. burst: tiros por toque; pause: espera entre rajadas.
+// item: só aparece escondida no campo e vale até o jogador ser abatido.
 export const WEAPONS = {
-  pulse:   { name: 'Rifle de pulso', info: 'Rajada equilibrada',     near: 10, far: 10, head: 2, interval: .16, mag: 24, reload: 1.6, zoom: 1.6, tolerance: .03, auto: true },
-  sniper:  { name: 'Precisão',       info: 'Longe, forte e lento',   near: 40, far: 40, head: 2.5, interval: 1.1, mag: 4, reload: 2.4, zoom: 2.6, tolerance: .008, auto: false },
-  scatter: { name: 'Canhão',         info: 'Devastador de perto',    near: 34, far: 9,  head: 1.2, interval: .75, mag: 6, reload: 2,   zoom: 1.25, tolerance: .11, auto: false },
-  // Só aparece escondida no campo; vale até o jogador ser abatido.
-  bolt:    { name: 'Relâmpago',      info: 'Achada no campo',        near: 24, far: 24, head: 1.8, interval: .28, mag: 18, reload: 1.8, zoom: 2, tolerance: .035, auto: true, item: true },
+  spark:   { name: 'Faísca',    info: 'Leve, recarga rápida',  near: 17, far: 17, head: 2, interval: .27, mag: 12, reload: 1.1, zoom: 1.6, tolerance: .035, spread: 0, auto: false },
+  ion:     { name: 'Íon',       info: 'Rajadas de três',       near: 11, far: 11, head: 2, interval: .09, burst: 3, pause: .4, mag: 24, reload: 1.7, zoom: 1.6, tolerance: .03, spread: 0, auto: true },
+  vortex:  { name: 'Vórtice',   info: 'Devastadora de perto',  near: 34, far: 9, head: 1.2, interval: .75, mag: 6, reload: 2, zoom: 1.25, tolerance: .11, spread: 22, auto: false },
+  prism:   { name: 'Prisma',    info: 'Longe, forte e lenta',  near: 40, far: 40, head: 2.5, interval: 1.1, mag: 4, reload: 2.4, zoom: 2.6, tolerance: .008, spread: 0, auto: false },
+  eclipse: { name: 'Eclipse',   info: 'Achada no campo',       near: 50, far: 36, head: 1.2, interval: .7, mag: 8, reload: 2.2, zoom: 1.4, tolerance: .1, spread: 20, auto: false, item: true },
+  nova:    { name: 'Supernova', info: 'Achada no campo',       near: 60, far: 60, head: 1.2, interval: 1.2, mag: 5, reload: 2.6, zoom: 1.6, tolerance: .15, spread: 32, auto: false, item: true },
 };
+export const BASIC = 'spark'; // usada quando a arma pedida não existe
 
 export const FIELD = {
   min: 4, max: 15,    // lugares para esconder itens
@@ -29,11 +32,20 @@ export const FIELD = {
   life: 50, mags: 3,  // vida e pentes de cada item
   reserve: 3,         // pentes no começo; sem pente a recarga fica lenta
   slow: 2.5,
-  kinds: { life: 3, ammo: 3, bolt: 2, shield: 2 }, // chance de cada item
+  kinds: { life: 3, ammo: 3, shield: 2, eclipse: 1, nova: 1 }, // chance de cada item
 };
 
 export const SOLO = {
-  seconds: 60, hp: 100, damage: 20, interval: .19, zoom: 1.6,
+  seconds: 60, hp: 100, damage: 20, zoom: 1.6,
+  // Progressão: a arma melhora com os abates. blast: alcance da explosão, em pixels.
+  levels: [
+    { kills: 0, weapon: 'spark', interval: .19, blast: 0 },
+    { kills: 4, weapon: 'ion', interval: .14, blast: 0 },
+    { kills: 9, weapon: 'vortex', interval: .24, blast: 70 },
+    { kills: 15, weapon: 'prism', interval: .14, blast: 50 },
+    { kills: 22, weapon: 'eclipse', interval: .24, blast: 120 },
+    { kills: 30, weapon: 'nova', interval: .28, blast: 190 },
+  ],
 };
 
 export const DETECTOR = {
@@ -45,7 +57,7 @@ export const DETECTOR = {
 
 // Alfabeto sem letras que se confundem (I, O, Q…).
 export const ROOM = { prefix: 'pulso-ar-v3-', alphabet: 'ABCDEFGHJKLMNPRSTUVWXYZ', length: 5 };
-export const VERSION = 4; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
+export const VERSION = 5; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
 // Servidores públicos de mensagens usados quando a ligação direta não abre. Ao mudar, ajuste a CSP
 // em index.html e vercel.json.
 export const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];

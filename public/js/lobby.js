@@ -1,5 +1,5 @@
 // Sala do duelo: criar, entrar, convidar, escolher arma e ficar pronto.
-import { FIELD, ROOM, VERSION, WEAPONS } from './config.js';
+import { BASIC, ROOM, VERSION, WEAPONS } from './config.js';
 import { $, el, store } from './dom.js';
 import { FieldShare } from './field.js';
 import { cleanCode, Room } from './net.js';
@@ -25,7 +25,7 @@ export class Lobby {
     $('scanField').onclick = () => { if (!this.meReady && !this.preparing) { this.scanning = true; this.hello(); hooks.scan(); } };
     $('dropField').onclick = () => { if (!this.meReady) { field.clear(); this.fieldChanged(); } };
     this.room = null;
-    this.weapon = WEAPONS[store.get('pulsoWeapon')] && !WEAPONS[store.get('pulsoWeapon')].item ? store.get('pulsoWeapon') : 'pulse';
+    this.weapon = WEAPONS[store.get('pulsoWeapon')] && !WEAPONS[store.get('pulsoWeapon')].item ? store.get('pulsoWeapon') : BASIC;
     $('name').value = cleanName(store.get('pulsoName', ''));
     $('name').onchange = () => { $('name').value = cleanName($('name').value); store.set('pulsoName', $('name').value); };
     $('create').onclick = () => this.open();
@@ -41,7 +41,7 @@ export class Lobby {
     $('lobbyBack').onclick = () => this.leave();
     $('weapons').replaceChildren(...Object.entries(WEAPONS).filter(([, w]) => !w.item).map(([key, w]) => el('button', {
       onclick: () => this.pick(key), id: 'w-' + key, className: 'weapon',
-    }, el('b', { textContent: w.name }), el('span', { textContent: w.info }))));
+    }, el('img', { src: `img/weapons/${key}.webp`, alt: '', width: 150, height: 75 }), el('b', { textContent: w.name }), el('span', { textContent: w.info }))));
     this.pick(this.weapon);
   }
 
@@ -122,7 +122,7 @@ export class Lobby {
   receive(msg) {
     if (msg.t === 'hello') {
       const first = !this.foe;
-      this.foe = { name: cleanName(msg.name) || 'Rival', weapon: Object.hasOwn(WEAPONS, msg.weapon) && !WEAPONS[msg.weapon].item ? msg.weapon : 'pulse', ready: !!msg.ready, scanning: !!msg.scanning };
+      this.foe = { name: cleanName(msg.name) || 'Rival', weapon: Object.hasOwn(WEAPONS, msg.weapon) && !WEAPONS[msg.weapon].item ? msg.weapon : BASIC, ready: !!msg.ready, scanning: !!msg.scanning };
       if (first) this.hello();
       this.update(); this.tryStart();
     } else if (msg.t === 'start') {
