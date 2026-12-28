@@ -32,3 +32,6 @@ export const DETECTOR = {
 // Alfabeto sem letras que se confundem (I, O, Q…).
 export const ROOM = { prefix: 'pulso-ar-v3-', alphabet: 'ABCDEFGHJKLMNPRSTUVWXYZ', length: 5 };
 export const VERSION = 3; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
+// Servidores públicos de mensagens usados quando a ligação direta não abre. Ao mudar, ajuste a CSP
+// em index.html e vercel.json.
+export const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];

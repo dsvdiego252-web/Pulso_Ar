@@ -4,16 +4,17 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const PORT = 5183, SIGNAL = 9013;
+const PORT = 5183, SIGNAL = 9013, RELAY = 9023;
 const kids = [
-  spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}` }, stdio: 'ignore' }),
+  spawn('node', ['tests/e2e/broker.mjs', String(RELAY)], { stdio: 'inherit' }),
+  spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}`, RELE: `localhost:${RELAY}` }, stdio: 'ignore' }),
   spawn('node', ['node_modules/peer/dist/bin/peerjs.js', '--host', '0.0.0.0', '--port', String(SIGNAL)], { stdio: 'ignore' }),
 ];
 await new Promise(r => setTimeout(r, 1200));
 const browser = await chromium.launch();
-const open = async code => {
+const open = async (code, extra = '') => {
   const page = await browser.newPage();
-  await page.goto(`http://localhost:${PORT}/?sinal=localhost:${SIGNAL}`);
+  await page.goto(`http://localhost:${PORT}/?sinal=localhost:${SIGNAL}${extra}`);
   await page.evaluate(async c => {
     const { Room } = await import('/js/net.js');
     window.log = [];
@@ -48,6 +49,23 @@ try {
     room.addEventListener('join', () => log.push('join')); room.start();
   });
   await Promise.all([saw(early, 'join'), saw(late, 'join')]);
-  console.log('Rede completa: entrada, queda, retomada, saída e convidado adiantado.');
+
+  // Com as duas vias, perder a ligação direta não interrompe nada e as mensagens não se repetem.
+  const both = `&rele=localhost:${RELAY}`, h = await open(undefined, both);
+  await saw(h, 'open');
+  const code = await h.evaluate(() => room.code), g = await open(code, both);
+  await Promise.all([h, g].map(p => p.waitForFunction(() => room.conn?.open && room.linked, null, { timeout: 15000 })));
+  await h.evaluate(() => { room.dial = room.receive = () => {}; room.peer.destroy(); });
+  await g.evaluate(() => { room.dial = () => {}; room.conn?.close(); });
+  await Promise.all([h, g].map(p => p.waitForFunction(() => !room.conn, null, { timeout: 15000 })));
+  for (const n of [1, 2, 3]) { await h.evaluate(n => room.send({ t: 'x', n }), n); await g.evaluate(n => room.send({ t: 'x', n }), n); }
+  await Promise.all([saw(h, 3), saw(g, 3)]);
+  for (const p of [h, g]) assert.deepEqual(await p.evaluate(() => log.filter(x => x !== 'open')), ['join', 1, 2, 3]);
+  // Terceiro aparelho é recusado também pela retransmissão.
+  const third = await open(code, both);
+  await saw(third, 'fail');
+  await g.evaluate(() => room.close(true));
+  await saw(h, 'gone');
+  console.log('Rede completa: entrada, queda, retomada, saída, convidado adiantado e troca de via.');
 } catch (e) { console.error(e); process.exitCode = 1; }
 finally { await browser.close(); kids.forEach(k => k.kill()); }

@@ -31,7 +31,7 @@ Abra http://localhost:5173. No celular, a câmera só funciona em endereço **ht
 | --- | --- |
 | `config.js` | Dano, tempos, armas e alcance: o balanceamento fica todo aqui |
 | `main.js` | Estados da tela, comandos e laço do jogo |
-| `lobby.js`, `net.js` | Sala, convite, conexão entre os aparelhos e reconexão |
+| `lobby.js`, `net.js`, `relay.js` | Sala, convite, conexão entre os aparelhos e reconexão |
 | `duel-rules.js` | Regras do duelo, sem tela nem rede |
 | `duel.js`, `solo.js` | Os dois modos de jogo |
 | `detector.js`, `detector-worker.js`, `aim.js` | Detecção de pessoas e decisão de acerto |
@@ -40,9 +40,9 @@ Abra http://localhost:5173. No celular, a câmera só funciona em endereço **ht
 
 **Acerto.** Um modelo EfficientDet-Lite0 roda no próprio aparelho e localiza pessoas no centro da imagem. Se a mira está sobre uma delas, o tiro é enviado ao adversário, que desconta a própria vida. O jogo reconhece *uma pessoa*, não *quem* ela é: joguem só os dois na área.
 
-**Rede.** A partida vai direto de um celular ao outro por WebRTC. O servidor público gratuito do [PeerJS](https://peerjs.com) serve para os aparelhos se encontrarem e, em algumas redes, como retransmissor. Ele não oferece garantia de disponibilidade; para muitos jogadores, vale hospedar um servidor próprio (`peerOptions` em `net.js` e a CSP em `vercel.json` e `index.html`).
+**Rede.** A sala usa duas vias ao mesmo tempo. A preferida é a ligação direta entre os celulares (WebRTC), apresentada pelo servidor público do [PeerJS](https://peerjs.com). Se a rede impedir, a partida segue por retransmissão em servidores MQTT públicos (`relay.js`), cifrada com uma chave derivada do código da sala. São serviços gratuitos, sem garantia de disponibilidade; para muitos jogadores, vale hospedar os próprios (`RELAYS` em `config.js`, `endpoints` em `net.js` e a CSP em `vercel.json` e `index.html`).
 
-**Privacidade.** As imagens da câmera nunca saem do aparelho. A política de segurança da página (em `index.html` e `vercel.json`) só libera conexões com o próprio site e com o PeerJS, e `local-only.js` bloqueia a telemetria da biblioteca de visão.
+**Privacidade.** As imagens da câmera nunca saem do aparelho. A política de segurança da página (em `index.html` e `vercel.json`) só libera conexões com o próprio site e com os servidores da sala, e `local-only.js` bloqueia a telemetria da biblioteca de visão.
 
 ## Testes
 

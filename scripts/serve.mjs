@@ -15,8 +15,8 @@ const types = {
 };
 const base = process.env.BASE ?? '';
 const port = Number(process.env.PORT) || 5173;
-// Só no servidor local: libera o servidor de sinalização local usado nos testes.
-const local = process.env.SINAL ? ` http://${process.env.SINAL} ws://${process.env.SINAL}` : '';
+// Só no servidor local: libera os servidores locais usados nos testes.
+const local = [process.env.SINAL, process.env.RELE].filter(Boolean).map(h => ` http://${h} ws://${h}`).join('');
 
 createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));

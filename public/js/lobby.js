@@ -7,7 +7,7 @@ const FAIL = {
   room: 'Sala não encontrada. Confira o código e se o outro jogador está com a sala aberta.',
   full: 'Esta sala já tem dois jogadores.',
   version: 'Os aparelhos estão com versões diferentes. Recarregue a página nos dois.',
-  network: 'Não foi possível conectar. Verifique a internet; usar o mesmo Wi-Fi costuma resolver.',
+  network: 'Não foi possível conectar. Verifique a internet dos dois celulares e tente de novo.',
   browser: 'Este navegador não permite a conexão entre aparelhos. Use o Chrome ou o Safari.',
 };
 const cleanName = v => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
@@ -62,7 +62,7 @@ export class Lobby {
     const room = this.room = new Room(code);
     this.show();
     $('invite').hidden = true;
-    this.status(code ? 'Entrando na sala…' : 'Criando a sala…');
+    this.status(code ? 'Entrando na sala… pode levar alguns segundos.' : 'Criando a sala…');
     this.update();
     room.addEventListener('open', () => {
       this.showInvite();
@@ -73,7 +73,7 @@ export class Lobby {
     room.addEventListener('lost', () => { if (this.playing) this.hooks.lost(); else this.status('Conexão instável. Tentando voltar…', true); });
     room.addEventListener('back', () => { this.hello(); if (this.playing) this.hooks.back(); else this.update(); });
     room.addEventListener('gone', () => this.end('O adversário saiu da sala.'));
-    room.addEventListener('fail', e => this.end(FAIL[e.detail] ?? FAIL.network));
+    room.addEventListener('fail', e => this.end((FAIL[e.detail] ?? FAIL.network) + (['room', 'network'].includes(e.detail) ? ` (${room.diagnosis()})` : '')));
     room.start();
   }
 

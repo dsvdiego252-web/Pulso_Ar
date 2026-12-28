@@ -6,7 +6,9 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
-const out = 'tests/e2e/out', PORT = 5180, SIGNAL = 9010;
+// VIA=rele desliga o WebRTC, como numa rede que impede a ligação direta.
+const relayOnly = process.env.VIA === 'rele';
+const out = 'tests/e2e/out', shift = relayOnly ? 5 : 0, PORT = 5180 + shift, SIGNAL = 9010 + shift, RELAY = 9020 + shift;
 mkdirSync(out, { recursive: true });
 const photo = process.env.FOTO ?? `${out}/pessoas.jpg`;
 if (!existsSync(photo)) {
@@ -21,7 +23,8 @@ const cam = (name, crop) => {
 const person = cam('pessoa', '480:852:50:190'), empty = cam('vazio', '330:586:400:40');
 
 const kids = [
-  spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}` }, stdio: 'inherit' }),
+  spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}`, RELE: `localhost:${RELAY}` }, stdio: 'inherit' }),
+  spawn('node', ['tests/e2e/broker.mjs', String(RELAY)], { stdio: 'inherit' }),
   spawn('node', ['node_modules/peer/dist/bin/peerjs.js', '--host', '0.0.0.0', '--port', String(SIGNAL)], { stdio: 'ignore' }),
 ];
 const browsers = [];
@@ -31,15 +34,16 @@ async function player(name, camera) {
   browsers.push(browser);
   const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] });
   ctx.on('request', r => { if (/^http/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') external.push(r.url()); });
+  if (relayOnly) await ctx.addInitScript(() => { delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('INFO:')) errors.push(`${name}: ${m.text()}`); });
   return page;
 }
 const external = [];
-const url = `http://localhost:${PORT}${process.env.BASE ?? ''}/?sinal=localhost:${SIGNAL}`;
+const url = `http://localhost:${PORT}${process.env.BASE ?? ''}/?sinal=localhost:${SIGNAL}${relayOnly ? `&rele=localhost:${RELAY}` : ''}`;
 const num = (page, id) => page.locator(id).textContent().then(Number);
-const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png` });
+const shot = (page, name) => page.screenshot({ path: `${out}/${relayOnly ? 'rele-' : ''}${name}.png` });
 
 try {
   await new Promise(r => setTimeout(r, 1500));
@@ -114,7 +118,7 @@ try {
   await ana.waitForFunction(() => document.getElementById('heading').textContent === 'Fim do duelo');
   assert.deepEqual(external, [], 'nada pode sair para outros servidores');
   assert.deepEqual(errors, []);
-  console.log('Duelo completo: sala, QR, sala cheia, detecção, abate, escudo, fim, revanche e saída.');
+  console.log((relayOnly ? '[só retransmissão] ' : '') + 'Duelo completo: sala, QR, sala cheia, detecção, abate, escudo, fim, revanche e saída.');
 } catch (e) {
   for (const [i, b] of browsers.entries()) for (const c of b.contexts()) for (const p of c.pages()) await shot(p, `falha-${i}`).catch(() => {});
   console.error(e, errors); process.exitCode = 1;
