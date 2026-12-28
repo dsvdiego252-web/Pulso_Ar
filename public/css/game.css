@@ -99,11 +99,7 @@ body{background:#0b0817 radial-gradient(ellipse at 50% 56%,#442578,#120d28 65%,#
 #fire svg{width:34px;height:34px}
 #align{position:absolute;left:calc(7% + 14px);bottom:calc(max(6%,25px,env(safe-area-inset-bottom)) + 104px)}
 #arena #hint{bottom:26%;font-size:14px;max-width:84%}
-#rotate{position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center;background:#0f0a20f7}
-#rotate svg{height:60px;width:60px;color:var(--lime);stroke-width:1.4}
-#rotate b{font-size:21px}
 #arena.landscape{width:100%}
-#arena.landscape #rotate{display:flex}
 @media(max-height:630px){#controls{bottom:22px}#scope{width:64px;height:64px}#fire{width:74px;height:74px}#align{bottom:115px}}
 
 /* ---------- Versão 3: duelo, sala e novos controles ---------- */
@@ -173,3 +169,23 @@ button:disabled{opacity:.55;cursor:default}
 @media(max-height:540px) and (orientation:landscape){#home .actions{width:320px}}
 @media(max-width:350px){.pair button{font-size:13px}.pair svg{display:none}#qr{width:112px;height:112px}#roomCode{font-size:23px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:3s!important;transition:none!important}}
+
+/* ---------- Celular deitado ---------- */
+#arena.landscape{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right))}
+#arena.landscape #hud{left:var(--l);right:var(--r);top:12px}
+#arena.landscape #vitals{top:15px;left:calc(var(--l) + 126px)}
+#arena.landscape #foeBox{top:15px;right:calc(var(--r) + 54px)}
+#arena.landscape #controls{left:max(26px,env(safe-area-inset-left));right:max(26px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom))}
+#arena.landscape #align{left:calc(max(26px,env(safe-area-inset-left)) + 84px);bottom:30px}
+#arena.landscape #hint{top:66px;bottom:auto;max-width:60%}
+@media(max-height:500px) and (orientation:landscape){
+#overlay,#lobby{padding:10px}
+#dialog,#lobby section{padding:16px 24px;width:min(100%,600px)}
+h2{font-size:25px;margin:6px 0}
+#desc{margin-bottom:14px}
+#status{margin:10px 0}
+#options{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+#entry{grid-template-columns:1fr 1fr;align-items:end}
+#entry .or{display:none}
+#entry .row{grid-column:1/-1}
+}

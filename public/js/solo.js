@@ -38,13 +38,13 @@ export class Solo {
   }
 
   spawn() {
-    const first = this.spawned++ === 0, half = stage.halfWidthAngle();
+    const first = this.spawned++ === 0, half = stage.halfWidthAngle(), tall = stage.halfHeightAngle();
     // Com sensor os drones cercam o jogador aos poucos; sem sensor ficam dentro da tela.
     const reach = this.gyro ? clamp(.5 + this.t / 40, .5, 1.9) : half * .62;
     let az = 0, el = .06;
     for (let i = 0; i < 30 && !first; i++) {
       az = (this.gyro ? this.yaw : 0) + (Math.random() * 2 - 1) * reach;
-      el = -.1 + Math.random() * .36;
+      el = tall * (-.2 + Math.random() * .7);
       if (!this.drones.some(d => Math.hypot(d.az - az, (d.el - el) * 1.4) < .2)) break;
     }
     this.drones.push({
@@ -108,7 +108,7 @@ export class Solo {
 
   visible(p, margin = 12) {
     const { w, h } = this.view;
-    return !p.behind && p.x > margin && p.x < w - margin && p.y > 95 && p.y < h * .77;
+    return !p.behind && p.x > margin && p.x < w - margin && p.y > (w > h ? 60 : 95) && p.y < h * (w > h ? .92 : .77);
   }
 
   attacks() {

@@ -46,6 +46,15 @@ async function withSensor() {
   assert.ok(await p.locator('#align').isVisible(), 'mira por movimento deveria estar ativa');
   await p.waitForTimeout(900); await p.screenshot({ path: `${out}/solo-camera.png` });
   await turn(-60); await p.waitForTimeout(500); await p.screenshot({ path: `${out}/solo-girado.png` });
+  // Virar o celular no meio da partida: tudo continua, com a tela inteira ocupada.
+  await turn(5); await p.evaluate(() => document.fullscreenElement && document.exitFullscreen());
+  await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(700);
+  await p.screenshot({ path: `${out}/solo-deitado.png` });
+  const box = await p.locator('#arena').boundingBox();
+  assert.deepEqual([box.width, box.height], [844, 390]);
+  const clock = await text(p, '#timer'); await p.waitForTimeout(1200);
+  assert.notEqual(await text(p, '#timer'), clock, 'a partida deveria continuar deitada');
+  await p.locator('#fire').click();
   await p.locator('#scope').dispatchEvent('pointerdown'); await p.waitForTimeout(500);
   assert.equal(await text(p, '#scopeText'), '1,6×');
   await p.click('#pause'); await p.getByText('Sair da partida').click();

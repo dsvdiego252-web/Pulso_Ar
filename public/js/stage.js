@@ -6,10 +6,11 @@ import {
 import { buildWeapon, LOOKS, MUZZLE_Z } from './weapon-model.js';
 import { clamp } from './dom.js';
 
-const FOV = 58, DRONE_SCALE = .21;
+const LONG_FOV = 58, DRONE_SCALE = .21;
 export const DRONE_WIDTH = 5.3 * DRONE_SCALE; // metros virtuais, ponta a ponta
 
 const v = new Vector3();
+let halfTan = Math.tan(LONG_FOV * Math.PI / 360); // tangente de meio campo de visão vertical
 let renderer, world, eye, hands, handsEye, gun, model, alertLamp, w = 1, h = 1, weaponKey = 'pulse';
 
 async function create() {
@@ -25,7 +26,7 @@ async function create() {
     key.position.set(-2, 4, 3); rim.position.set(4, 1.5, -2);
     s.add(new HemisphereLight(0xffffff, 0x3d2a70, .9), key, rim);
   }
-  eye = new PerspectiveCamera(FOV, 1, .05, 60);
+  eye = new PerspectiveCamera(LONG_FOV, 1, .05, 60);
   eye.rotation.order = 'YXZ';
   handsEye = new PerspectiveCamera(60, 1, .1, 20);
   gun = buildWeapon();
@@ -53,11 +54,15 @@ export function resizeStage(width, height) {
   renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
   renderer.setSize(w, h, false);
   eye.aspect = handsEye.aspect = w / h;
-  handsEye.fov = 2 * Math.atan(h / 2 / Math.min(w, h * .56)) * 180 / Math.PI;
+  // O campo de visão da câmera é maior no lado comprido da tela, em pé ou deitado.
+  halfTan = Math.tan(LONG_FOV * Math.PI / 360) * Math.min(1, h / w);
+  eye.fov = Math.atan(halfTan) * 360 / Math.PI;
+  handsEye.fov = 2 * Math.atan(h / 2 / (w > h ? h * .8 : Math.min(w, h * .56))) * 180 / Math.PI;
   eye.updateProjectionMatrix(); handsEye.updateProjectionMatrix();
 }
 
-export const halfWidthAngle = () => Math.atan(Math.tan(FOV * Math.PI / 360) * w / h);
+export const halfWidthAngle = () => Math.atan(halfTan * w / h);
+export const halfHeightAngle = () => Math.atan(halfTan);
 
 export function look(yaw, pitch, zoom) {
   eye.rotation.set(pitch, -yaw, 0);
@@ -68,7 +73,7 @@ export function look(yaw, pitch, zoom) {
 /** Ponto do mundo → tela. unit: quantos pixels ocupa 1 metro naquela distância. */
 export function project(x, y, z) {
   v.set(x, y, z).applyMatrix4(eye.matrixWorldInverse);
-  const depth = -v.z, unit = h / 2 / Math.tan(FOV * Math.PI / 360) * eye.zoom / Math.max(.05, Math.abs(depth));
+  const depth = -v.z, unit = h / 2 / halfTan * eye.zoom / Math.max(.05, Math.abs(depth));
   return { x: w / 2 + v.x * unit, y: h / 2 - v.y * unit, unit, behind: depth <= .05 };
 }
 

@@ -42,6 +42,8 @@ async function player(name, camera) {
 }
 const external = [];
 const url = `http://localhost:${PORT}${process.env.BASE ?? ''}/?sinal=localhost:${SIGNAL}${relayOnly ? `&rele=localhost:${RELAY}` : ''}`;
+// O navegador de teste não muda de tamanho em tela cheia.
+const leaveFull = page => page.evaluate(() => document.fullscreenElement && document.exitFullscreen());
 const num = (page, id) => page.locator(id).textContent().then(Number);
 const shot = (page, name) => page.screenshot({ path: `${out}/${relayOnly ? 'rele-' : ''}${name}.png` });
 
@@ -74,6 +76,7 @@ try {
   await Promise.all([ana.click('#ready'), beto.click('#ready')]);
   await Promise.all([ana, beto].map(p => p.waitForSelector('#arena:not([hidden])', { timeout: 60000 })));
   await ana.waitForFunction(() => document.getElementById('count').textContent === '');
+  if (relayOnly) { await leaveFull(ana); await ana.setViewportSize({ width: 780, height: 360 }); } // Ana joga com o celular deitado
   await ana.waitForTimeout(2500);
   await shot(ana, '4-mira');
 
@@ -118,7 +121,7 @@ try {
   await ana.waitForFunction(() => document.getElementById('heading').textContent === 'Fim do duelo');
   assert.deepEqual(external, [], 'nada pode sair para outros servidores');
   assert.deepEqual(errors, []);
-  console.log((relayOnly ? '[só retransmissão] ' : '') + 'Duelo completo: sala, QR, sala cheia, detecção, abate, escudo, fim, revanche e saída.');
+  console.log((relayOnly ? '[só retransmissão, celular deitado] ' : '') + 'Duelo completo: sala, QR, sala cheia, detecção, abate, escudo, fim, revanche e saída.');
 } catch (e) {
   for (const [i, b] of browsers.entries()) for (const c of b.contexts()) for (const p of c.pages()) await shot(p, `falha-${i}`).catch(() => {});
   console.error(e, errors); process.exitCode = 1;

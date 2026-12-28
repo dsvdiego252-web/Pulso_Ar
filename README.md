@@ -10,6 +10,8 @@ Laser tag em realidade aumentada no navegador do celular. Dois jogadores se enfr
 
 No duelo há três armas (rifle de pulso, precisão e canhão), munição com recarga, luneta, escudo e dano maior na cabeça.
 
+O jogo funciona com o celular em pé ou deitado, e dá para virar no meio da partida.
+
 ## Rodar no computador
 
 Não há etapa de compilação. Com o Node 20 ou mais novo:

@@ -14,7 +14,7 @@ import * as stage from './stage.js';
 const arena = $('arena'), detector = new Detector();
 const view = { w: 1, h: 1, aimX: 0, aimY: 0, held: false };
 let state = 'home', game = null, mode = null, useCamera = false, gyro = false;
-let scoped = false, zoom = 0, sideways = false, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
+let scoped = false, zoom = 0, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
 let duelEnd = null;
 const best = () => Number(store.get('pulsoBest', 0)) || 0;
 
@@ -38,6 +38,7 @@ function howTo() {
   popup('Como jogar', [
     p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Acertar a cabeça tira mais vida.'),
     p(b('Vitória'), ` · Vence quem fizer ${DUEL.limit} abates primeiro ou tiver mais abates em ${DUEL.seconds / 60} minutos. Abatido, você volta em ${DUEL.respawn} segundos.`),
+    p(b('Em pé ou deitado'), ' · Segure o celular como preferir e vire quando quiser. Se a tela não girar, ligue a rotação automática do aparelho.'),
     p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A mira aproxima e aumenta o alcance.'),
     p(b('Atenção'), ' · A câmera reconhece pessoas, não rostos: qualquer pessoa na mira conta como o adversário. Jogue só os dois na área.'),
     p(b('Solo'), ` · Derrube drones por ${SOLO.seconds} segundos. Com a câmera, gire o celular para mirar; no treino, toque nos drones.`),
@@ -49,7 +50,7 @@ function howTo() {
 function enterFullscreen() {
   if (!matchMedia('(pointer:coarse)').matches || document.fullscreenElement) return;
   document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
-    .then(() => screen.orientation?.lock?.('portrait')).catch(() => {});
+    .then(() => screen.orientation?.lock?.('any')).catch(() => {}); // em pé ou deitado, como o jogador segurar
 }
 function leaveFullscreen() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
 
@@ -207,7 +208,7 @@ function setScope(on, silent) {
   $('scopeText').textContent = on ? String(game?.zoomLevel ?? 1.6).replace('.', ',') + '×' : 'MIRA';
   if (!silent) sfx.scope(on);
 }
-const canAct = () => state === 'play' && !sideways;
+const canAct = () => state === 'play';
 function point(e) {
   const r = arena.getBoundingClientRect();
   view.aimX = clamp(e.clientX - r.left, 0, view.w); view.aimY = clamp(e.clientY - r.top, 0, view.h);
@@ -268,8 +269,8 @@ addEventListener('pagehide', () => { lobby.room?.send({ t: 'ping' }); if (mode =
 // ---------- Laço ----------
 function resize() {
   if (arena.hidden) return;
-  sideways = innerWidth > innerHeight && matchMedia('(pointer:coarse)').matches;
-  arena.classList.toggle('landscape', sideways);
+  // No computador a partida fica em uma coluna; no celular deitado ocupa a tela toda.
+  arena.classList.toggle('landscape', innerWidth > innerHeight && matchMedia('(pointer:coarse)').matches);
   view.held = false; finger = null;
   view.w = arena.clientWidth; view.h = arena.clientHeight;
   view.aimX = view.w / 2; view.aimY = view.h / 2;
@@ -289,7 +290,6 @@ function loop(now) {
   if (state !== 'count' && state !== 'play') return;
   const real = Math.max(0, (now - prev) / 1000);
   prev = now;
-  if (mode === 'solo' && sideways) return;
   if (now > hintUntil) { $('hint').textContent = ''; hintUntil = Infinity; }
   if (state === 'count') {
     const n = Math.ceil(countdown);

@@ -74,7 +74,7 @@ export function reticle(x, y, locked, zoom, spread = 0) {
 
 export function scopeMask(amount) {
   if (amount < .002) return;
-  const r = w * .47;
+  const r = Math.min(w, h) * .47;
   ctx.save(); ctx.globalAlpha = amount;
   ctx.fillStyle = '#08031d82'; ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.arc(w / 2, h / 2, r, 0, TAU, true); ctx.fill('evenodd');
   ctx.strokeStyle = '#deff94'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(w / 2, h / 2, r, 0, TAU); ctx.stroke();
@@ -87,7 +87,7 @@ export function scopeMask(amount) {
 export function damageFlash(since, damage) {
   if (since >= .62) return;
   ctx.save(); ctx.globalAlpha = 1 - since / .62;
-  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, h * .53);
+  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * .53);
   g.addColorStop(0, '#ff113300'); g.addColorStop(1, '#ff163cda');
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   text('−' + damage, w / 2, h * .36 - since * 25, '900 30px system-ui', 'white');
@@ -96,7 +96,7 @@ export function damageFlash(since, damage) {
 
 export function shieldGlow(time) {
   ctx.save();
-  const g = ctx.createRadialGradient(w / 2, h / 2, h * .24, w / 2, h / 2, h * .56);
+  const g = ctx.createRadialGradient(w / 2, h / 2, Math.max(w, h) * .24, w / 2, h / 2, Math.max(w, h) * .56);
   g.addColorStop(0, '#38e8ff00'); g.addColorStop(1, '#38e8ffb0');
   ctx.globalAlpha = .75 + .25 * Math.sin(time * 9);
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
