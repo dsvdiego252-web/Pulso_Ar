@@ -15,7 +15,7 @@ function person(shirt, trousers, light = 1, seed = 1) {
   return describe(data, W, H, box, 110 * light);
 }
 const RED = [180, 40, 40], BLUE = [40, 60, 160], BLACK = [28, 28, 32], WHITE = [215, 215, 210];
-const at = (x, look) => ({ x, y: .2, w: .2, h: .6, look });
+const at = (x, look) => ({ x, y: .2, w: .2, h: .6, looks: look && [look] });
 const profile = [1, 2, 3, 4].map(s => person(RED, BLACK, 1, s));
 
 test('a mesma roupa com outra luz é parecida; outra roupa não', () => {
@@ -42,4 +42,11 @@ test('dois parecidos: vale um só; um quadro ruim não derruba o alvo', () => {
 test('sem escaneamento qualquer pessoa vale', () => {
   assert.equal(new Identity([]).judge([at(.4)])[0].foe, true);
   assert.equal(new Identity(null).judge([at(.4)])[0].foe, true);
+});
+
+test('mudar o zoom não faz perder quem já era reconhecido', () => {
+  const id = new Identity(profile), weak = person(RED, BLACK, 1, 5);
+  id.judge([{ x: .45, y: .35, w: .1, h: .3, looks: [weak] }], 1);
+  const [b] = id.judge([{ x: .4, y: .2, w: .2, h: .6, looks: [weak] }], .5);
+  assert.equal(b.was, true);
 });

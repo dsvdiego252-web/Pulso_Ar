@@ -5,13 +5,15 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
-const out = 'tests/e2e/out', PORT = 5187, SIGNAL = 9017, film = `${out}/duas-pessoas.y4m`;
+const out = 'tests/e2e/out', PORT = 5187, SIGNAL = 9017, film = `${out}/tres-cenas.y4m`;
 mkdirSync(out, { recursive: true });
 if (!existsSync(`${out}/pessoas.jpg`)) writeFileSync(`${out}/pessoas.jpg`, Buffer.from(await (await fetch('https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg')).arrayBuffer()));
 if (!existsSync(film)) {
-  const cut = (i, c) => `[${i}]crop=${c},scale=360:640,setsar=1,fps=5,format=yuv420p[v${i}]`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-t', '22', '-i', `${out}/pessoas.jpg`, '-loop', '1', '-t', '18', '-i', `${out}/pessoas.jpg`,
-    '-filter_complex', `${cut(0, '230:408:170:440')};${cut(1, '250:444:22:440')};[v0][v1]concat=n=2`, film]);
+  // Um quadradinho no canto diz quem está em cena: preto, adversário; branco, outra pessoa; azul, adversário longe.
+  const cut = (i, f, mark) => `[${i}]${f},scale=720:1280,setsar=1,fps=5,drawbox=0:0:60:300:${mark}:fill,format=yuv420p[v${i}]`;
+  const image = t => ['-loop', '1', '-t', t, '-i', `${out}/pessoas.jpg`];
+  execFileSync('ffmpeg', ['-v', 'error', '-y', ...image('20'), ...image('14'), ...image('16'),
+    '-filter_complex', `${cut(0, 'crop=140:500:215:385,pad=560:996:210:248:0x8a8f94', 'black')};${cut(1, 'crop=200:530:48:390,pad=600:1067:200:268:0x8a8f94', 'white')};${cut(2, 'crop=140:500:215:385,pad=2200:3911:1030:1705:0x8a8f94', 'blue')};[v0][v1][v2]concat=n=3`, film]);
 }
 const kids = [
   spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}` }, stdio: 'ignore' }),
@@ -26,14 +28,13 @@ const player = async () => {
   await p.goto(url);
   return p;
 };
-// Casaco preto (adversário) ou bege (outra pessoa): brilho do centro do vídeo.
 const onScreen = p => p.evaluate(() => {
   const v = document.querySelector('video'), c = new OffscreenCanvas(1, 1).getContext('2d');
-  c.drawImage(v, v.videoWidth * .42, v.videoHeight * .35, v.videoWidth * .16, v.videoHeight * .1, 0, 0, 1, 1);
-  const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-  return (r + g + b) / 3 > 95 ? 'outra' : 'adversario';
+  c.drawImage(v, v.videoWidth * .02, v.videoHeight * .01, 8, 8, 0, 0, 1, 1);
+  const [r, , b] = c.getImageData(0, 0, 1, 1).data;
+  return r > 150 ? 'outra' : b > 130 ? 'longe' : 'adversario';
 });
-const until = async (p, who) => { for (let i = 0; i < 300 && await onScreen(p) !== who; i++) await p.waitForTimeout(150); assert.equal(await onScreen(p), who); };
+const until = async (p, who) => { for (let i = 0; i < 450 && await onScreen(p) !== who; i++) await p.waitForTimeout(150); assert.equal(await onScreen(p), who); };
 let ana, beto;
 try {
   await new Promise(r => setTimeout(r, 1200));
@@ -58,6 +59,19 @@ try {
   for (let i = 0; i < 4; i++) { await ana.locator('#fire').click(); await ana.waitForTimeout(400); }
   assert.ok(await hp() < before, 'o adversário escaneado deveria levar dano');
   await ana.screenshot({ path: `${out}/pessoa-certa.png` });
+
+  // De longe, com a luneta no segundo nível.
+  await until(ana, 'longe');
+  await ana.waitForFunction(() => document.getElementById('downed').hidden);
+  await ana.locator('#scope').dispatchEvent('pointerdown'); await ana.waitForTimeout(300);
+  const one = await ana.textContent('#scopeText');
+  await ana.locator('#scope').dispatchEvent('pointerdown'); await ana.waitForTimeout(1500);
+  assert.notEqual(await ana.textContent('#scopeText'), one);
+  await ana.screenshot({ path: `${out}/pessoa-longe.png` });
+  const far = [await hp(), Number(await ana.textContent('#myKills'))];
+  await ana.locator('#fire').click(); await ana.waitForTimeout(700); await ana.locator('#fire').click(); await ana.waitForTimeout(700);
+  assert.equal(await onScreen(ana), 'longe');
+  assert.notDeepEqual([await hp(), Number(await ana.textContent('#myKills'))], far, 'o adversário distante deveria levar dano');
 
   // Celular deitado na mão com a tela ainda em pé: o jogo gira sozinho; o botão também gira.
   const tilt = (x, y) => ana.evaluate(async ([x, y]) => { for (let i = 0; i < 9; i++) { dispatchEvent(new DeviceMotionEvent('devicemotion', { accelerationIncludingGravity: { x, y, z: 1 } })); await new Promise(r => setTimeout(r, 90)); } }, [x, y]);

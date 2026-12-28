@@ -8,17 +8,17 @@ const run = (r, seconds) => { const all = []; for (let t = 0; t < seconds; t += 
 
 test('dano vem da tabela local, não da mensagem', () => {
   const r = make();
-  const ack = r.takeHit({ damage: 9999, head: false });
+  const ack = r.takeHit({ damage: 9999, zone: 'body' });
   assert.equal(ack.damage, WEAPONS.prism.far);
   assert.equal(r.me.hp, DUEL.hp - WEAPONS.prism.far);
 });
 
 test('tiro na cabeça de precisão abate, espera e volta protegido', () => {
   const r = make();
-  assert.equal(r.takeHit({ head: true }).result, 'down');
+  assert.equal(r.takeHit({ zone: 'head' }).result, 'down');
   assert.equal(r.me.deaths, 1);
   assert.equal(r.shoot(), null);
-  assert.equal(r.takeHit({ head: true }).result, 'none');
+  assert.equal(r.takeHit({ zone: 'head' }).result, 'none');
   assert.ok(run(r, DUEL.respawn + .1).includes('respawn'));
   assert.equal(r.me.hp, DUEL.hp);
   assert.equal(r.takeHit({}).result, 'immune');
@@ -35,7 +35,7 @@ test('cadência impossível é descartada', () => {
 test('escudo bloqueia, impede de atirar e tem recarga', () => {
   const r = make();
   assert.ok(r.shield());
-  assert.equal(r.takeHit({ head: true }).result, 'shield');
+  assert.equal(r.takeHit({ zone: 'head' }).result, 'shield');
   assert.equal(r.shoot(), null);
   run(r, DUEL.shieldTime + .1);
   assert.equal(r.shoot(), 'shot');
@@ -71,7 +71,7 @@ test('os dois lados chegam ao mesmo resultado', () => {
 
 test('convidado acompanha o relógio sem encurtar a própria volta', () => {
   const r = make({ host: false });
-  r.takeHit({ head: true });
+  r.takeHit({ zone: 'head' });
   r.sync({ hp: 100, deaths: 0, clock: 30 });
   assert.equal(r.t, 30);
   assert.ok(!run(r, DUEL.respawn - .5).includes('respawn'));
@@ -96,4 +96,13 @@ test('rajada: três tiros por toque, pausa, e o adversário aceita a cadência c
   assert.equal(refused, 0);
   const gaps = times.slice(1).map((t, i) => t - times[i]);
   gaps.slice(0, 8).forEach((g, i) => assert.ok(Math.abs(g - (i % 3 === 2 ? w.pause : w.interval)) < .03, `intervalo ${i}: ${g}`));
+});
+
+test('pernas tiram pouco, tronco mais e cabeça mais ainda, em todas as armas', () => {
+  for (const [weapon, w] of Object.entries(WEAPONS)) for (const near of [true, false]) {
+    const hit = zone => { const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true }); r.me.hp = 1000; return r.takeHit({ zone, near, w: weapon }).damage; };
+    assert.ok(hit('legs') < hit('body') && hit('body') < hit('head'), weapon);
+    assert.ok(hit('head') <= DUEL.hp && w.zooms.length === 2 && w.zooms[0] < w.zooms[1], weapon);
+    assert.equal(hit('constructor'), hit('body'));
+  }
 });

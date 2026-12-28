@@ -11,6 +11,8 @@ import { recoil } from './solo.js';
 import * as hud from './hud.js';
 import * as stage from './stage.js';
 
+const ZONES = { head: 'CABEÇA', body: 'TRONCO', legs: 'PERNAS' };
+
 export class Duel {
   constructor(view, { room, detector, weapon, foe, onhint, field = null, profile = null }) {
     Object.assign(this, { view, room, detector, onhint, field, foeName: foe.name });
@@ -35,11 +37,14 @@ export class Duel {
   }
 
   get weaponKey() { return this.rules.weaponKey; }
-  get zoomLevel() { return this.rules.weapon.zoom; }
+  get zooms() { return this.rules.weapon.zooms; }
   get left() { return this.rules.left; }
 
   /** Só o adversário escaneado conta como alvo. */
-  target() { return aimAt(this.detector.boxes.filter(b => b.foe), this.rules.weapon.tolerance, this.detector.crop); }
+  target(boxes = this.detector.boxes.filter(b => b.foe)) {
+    const { crop } = this.detector;
+    return aimAt(boxes, this.rules.weapon.tolerance / (this.mag ?? 1) / crop, crop); // a folga vale na tela, não na área analisada
+  }
   aim() { return this.detector.fresh ? this.target() : null; }
 
   press() { this.pressed = true; this.fire(); }
@@ -59,13 +64,16 @@ export class Duel {
     vibrate(12);
     const target = this.aim();
     if (target) this.claim(target);
-    else this.pending.push(performance.now()); // a análise pode estar atrasada em relação à tela
+    else {
+      this.pending.push(performance.now()); // a análise pode estar atrasada em relação à tela
+      if (this.detector.fresh && this.target(this.detector.boxes)) hud.label(w / 2, h * .43, 'NÃO RECONHECIDO', '#ffffffb0');
+    }
     this.show();
   }
 
   /** Nova imagem analisada: confere tiros que ainda não tinham alvo. */
   review() {
-    this.identity.judge(this.detector.boxes);
+    this.identity.judge(this.detector.boxes, this.detector.crop);
     const now = performance.now(), at = this.detector.at;
     const waiting = this.pending;
     this.pending = waiting.filter(shot => at < shot && now - shot < DETECTOR.grace + this.detector.ms);
@@ -75,7 +83,7 @@ export class Duel {
     if (target) for (const _ of ripe) this.claim(target);
   }
 
-  claim({ head, near }) { this.room.send({ t: 'hit', head, near, w: this.weaponKey }); }
+  claim({ zone, near }) { this.room.send({ t: 'hit', zone, near, w: this.weaponKey }); }
 
   reload() {
     if (this.frozen || !this.rules.reload()) return false;
@@ -107,8 +115,9 @@ export class Duel {
       const y = h * .43;
       if (msg.result === 'hit' || msg.result === 'down') {
         const damage = Math.round(Number(msg.damage)) || 0;
+        const legs = msg.zone === 'legs';
         hud.marker(msg.head ? '#ffd23e' : '#ffffff', msg.result === 'down');
-        hud.label(w / 2 + 44, y, (msg.head ? 'CABEÇA ' : '') + '−' + damage, msg.head ? '#ffd23e' : '#ceff4a');
+        hud.label(w / 2 + 44, y, (msg.head ? 'CABEÇA ' : legs ? 'PERNAS ' : '') + '−' + damage, msg.head ? '#ffd23e' : legs ? '#d5c8ff' : '#ceff4a');
         if (msg.head) sfx.head(); else sfx.hit();
         if (msg.result === 'down') { hud.burst(w / 2, h / 2, '#ff5f77', 34); this.onhint('Você abateu ' + this.foeName + '!', 2.2); sfx.boom(); }
       } else if (msg.result === 'shield') { hud.label(w / 2, y, 'ESCUDO', '#38e8ff'); sfx.blocked(); }
@@ -206,8 +215,8 @@ export class Duel {
     if ((view.held || r.burstLeft) && !r.down) this.fire(); // a rajada termina mesmo se soltar o botão
     if (r.t - this.lastReport > 1) this.report();
 
-    const mag = 1 + zoom * (this.zoomLevel - 1);
-    this.detector.feed(camera.video, mag);
+    const mag = this.mag = 1 + zoom * (this.view.zoomLevel - 1);
+    this.detector.feed(camera.video, mag, true);
     view.aimX = w / 2; view.aimY = h / 2;
 
     // Pessoas detectadas, convertidas do quadrado analisado para a tela.
@@ -216,7 +225,7 @@ export class Duel {
       const side = Math.min(vw, vh) * this.detector.crop * Math.max(w / vw, h / vh) * mag;
       const toX = v => w / 2 + (v - .5) * side, toY = v => h / 2 + (v - .5) * side;
       for (const b of this.detector.boxes) {
-        hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, target?.head ? 'CABEÇA' : 'NA MIRA', !b.foe);
+        hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, ZONES[target?.zone], !b.foe);
       }
     }
     if (this.field) this.frameItems(dt, mag);

@@ -8,7 +8,7 @@ Laser tag em realidade aumentada no navegador do celular. Dois jogadores se enfr
 - **Solo com câmera:** drones cercam o jogador por 60 segundos. Gire o celular para mirar.
 - **Treino:** o mesmo solo, sem câmera, tocando nos drones.
 
-No duelo há quatro armas iniciais, munição com recarga, luneta, escudo e dano maior na cabeça. Com o campo escaneado, munição, escudos e outras armas são achados no local, e o botão TROCAR alterna as armas.
+No duelo há quatro armas iniciais, munição com recarga, luneta, escudo e dano por região: pernas metade, tronco normal, cabeça mais. Com o campo escaneado, munição, escudos e outras armas são achados no local, e o botão TROCAR alterna as armas.
 
 O jogo funciona com o celular em pé ou deitado, e dá para virar no meio da partida. No Android, `turn.js` gira a tela pelo sensor mesmo com a rotação automática desligada; o iPhone não permite isso.
 
@@ -50,7 +50,7 @@ Abra http://localhost:5173. No celular, a câmera só funciona em endereço **ht
 
 **Rede.** A sala usa duas vias ao mesmo tempo. A preferida é a ligação direta entre os celulares (WebRTC), apresentada pelo servidor público do [PeerJS](https://peerjs.com). Se a rede impedir, a partida segue por retransmissão em servidores MQTT públicos (`relay.js`), cifrada com uma chave derivada do código da sala. São serviços gratuitos, sem garantia de disponibilidade; para muitos jogadores, vale hospedar os próprios (`RELAYS` em `config.js`, `endpoints` em `net.js` e a CSP em `vercel.json` e `index.html`).
 
-**Quem é o adversário.** Antes do duelo, cada um escaneia o outro por quatro lados (`person-scan.js`). `appearance.js` resume as cores por faixa do corpo, sem usar o rosto nem guardar imagem, e `identity.js` decide qual pessoa vale como alvo. O resumo fica só no aparelho e some ao sair da sala. `DETECTOR.same` ajusta o rigor. Em vídeos reais de rua, com a luz alterada, o limiar 0,72 aceitou a pessoa certa em 92% dos quadros e outra pessoa em 6%. Roupas parecidas ainda confundem.
+**Quem é o adversário.** Antes do duelo, cada um escaneia o outro por quatro lados (`person-scan.js`). `appearance.js` resume as cores por faixa do corpo, sem usar o rosto nem guardar imagem, e `identity.js` decide qual pessoa vale como alvo. O resumo fica só no aparelho e some ao sair da sala. `DETECTOR.same` ajusta o rigor. Em vídeos reais de rua, com a luz alterada, o limiar 0,72 aceitou a pessoa certa em 92% dos quadros e outra pessoa em 6%. Roupas parecidas ainda confundem. O escaneamento exige o corpo inteiro: com o corpo cortado, o acerto medido caía de 93% para 34%. Quando a borda da imagem corta alguém na partida, `aim.js` estima a altura que falta, e `detector.js` aproxima ou afasta a área analisada conforme a distância.
 
 **Campo de batalha (protótipo).** Quem cria a sala pode escanear o local. `places.js` guarda de 4 a 15 lugares como pontos marcantes da imagem (FAST + BRIEF, conferidos por geometria), sem mapa 3D. O resumo numérico vai ao outro celular (`field.js`); fotos e vídeo não são guardados nem enviados. O anfitrião sorteia e entrega os itens (`items.js`), e os ajustes ficam em `FIELD`, no `config.js`. Com campo, munição e escudos são limitados. Não reconhece paredes lisas, mudanças fortes de luz nem ângulos muito diferentes do gravado.
 

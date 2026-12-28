@@ -17,7 +17,7 @@ export async function openCamera(onEnded) {
   const key = token;
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('sem câmera');
   const s = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
   });
   if (key !== token) { s.getTracks().forEach(t => t.stop()); return false; }
   stream = s;

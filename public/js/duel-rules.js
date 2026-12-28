@@ -1,7 +1,7 @@
 // Regras do duelo, sem tela, câmera nem rede: dá para testar com Node.
 // Cada aparelho manda na própria vida. Quem atira avisa "acertei"; quem leva decide o dano.
 // O anfitrião manda no relógio e no fim da partida.
-import { BASIC, DUEL, FIELD, WEAPONS } from './config.js';
+import { BASIC, DUEL, FIELD, WEAPONS, LEGS } from './config.js';
 
 const own = key => Object.hasOwn(WEAPONS, key) ? key : BASIC;
 const num = (v, min, max) => Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
@@ -126,22 +126,23 @@ export class DuelRules {
   }
 
   /** O adversário diz que me acertou. O dano sai da tabela local, nunca da mensagem. */
-  takeHit({ head, near, w: used } = {}) {
+  takeHit({ zone, near, w: used } = {}) {
     if (this.over || this.down) return { result: 'none' };
     if (this.field && Object.hasOwn(WEAPONS, used)) this.foeWeaponKey = used; // pode ter trocado de arma agora
     if (this.budget < 1) return { result: 'none' };
     this.budget--;
     if (this.shielded) return { result: 'shield' };
     if (this.t < this.me.immuneUntil) return { result: 'immune' };
-    const w = this.foeWeapon;
-    const damage = Math.round((near ? w.near : w.far) * (head ? w.head : 1));
+    const w = this.foeWeapon, head = zone === 'head';
+    const damage = Math.round((near ? w.near : w.far) * (zone === 'head' ? w.head : zone === 'legs' ? LEGS : 1));
+    const part = { zone: zone === 'legs' ? 'legs' : head ? 'head' : 'body', head };
     this.me.hp = Math.max(0, this.me.hp - damage);
-    if (this.me.hp > 0) return { result: 'hit', damage, head: !!head };
+    if (this.me.hp > 0) return { result: 'hit', damage, ...part };
     this.me.deaths++;
     this.me.backAt = this.t + DUEL.respawn;
     this.me.shieldUntil = 0;
     this.equip();
-    return { result: 'down', damage, head: !!head };
+    return { result: 'down', damage, ...part };
   }
 
   /** Resposta do adversário a um tiro meu. */

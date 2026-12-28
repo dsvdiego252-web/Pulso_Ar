@@ -16,20 +16,26 @@ export class Identity {
     return s.slice(0, n).reduce((a, b) => a + b, 0) / n;
   }
 
-  /** Marca cada caixa com `foe`. Junta as últimas análises da mesma pessoa, para um quadro ruim não decidir. */
-  judge(boxes) {
+  best(looks) { return Math.max(0, ...looks.map(l => this.score(l))); }
+
+  /** Marca cada caixa com `foe`. Junta as últimas análises da mesma pessoa, para um quadro ruim não decidir.
+   *  crop: tamanho da área analisada, que muda com o zoom. */
+  judge(boxes, crop = 1) {
     if (!this.profile) { for (const b of boxes) b.foe = true; return boxes; }
+    const time = performance.now();
+    if (!boxes.length) { if (time - this.at > 900) this.last = []; return boxes; }
     for (const b of boxes) {
-      const now = b.look ? this.score(b.look) : 0;
+      const now = b.looks ? this.best(b.looks) : 0;
+      b.place = { x: (b.x - .5) * crop, y: (b.y - .5) * crop, w: b.w * crop, h: b.h * crop };
       let before = null, best = .25;
-      for (const old of this.last) { const o = overlap(old, b); if (o > best) { best = o; before = old; } }
+      for (const old of this.last) { const o = overlap(old.place, b.place); if (o > best) { best = o; before = old; } }
       b.score = before ? before.score * .55 + now * .45 : now;
       b.was = !!before?.foe;
     }
     // Só uma pessoa pode ser o adversário: a mais parecida, se for parecida o bastante.
     const top = boxes.reduce((a, b) => !a || b.score > a.score ? b : a, null);
-    for (const b of boxes) b.foe = b === top && b.score >= DETECTOR.same - (b.was ? .03 : 0);
-    this.last = boxes;
+    for (const b of boxes) b.foe = b === top && b.score >= DETECTOR.same - (b.was ? DETECTOR.keep : 0);
+    this.last = boxes; this.at = time;
     return boxes;
   }
 }

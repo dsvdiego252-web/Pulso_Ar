@@ -19,7 +19,7 @@ import * as stage from './stage.js';
 const arena = $('arena'), detector = new Detector(), field = new Field();
 const view = { w: 1, h: 1, aimX: 0, aimY: 0, held: false };
 let state = 'home', game = null, mode = null, useCamera = false, gyro = false;
-let scoped = false, zoom = 0, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
+let scoped = 0, zoom = 0, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
 let duelEnd = null, scan = null;
 const best = () => Number(store.get('pulsoBest', 0)) || 0;
 
@@ -43,12 +43,12 @@ function dropGame() { game?.dispose(); game = null; view.held = false; finger = 
 
 function howTo() {
   popup('Como jogar', [
-    p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Acertar a cabeça tira mais vida.'),
+    p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Nas pernas tira pouca vida, no tronco mais e na cabeça mais ainda.'),
     p(b('Vitória'), ` · Vence quem fizer ${DUEL.limit} abates primeiro ou tiver mais abates em ${DUEL.seconds / 60} minutos. Abatido, você volta em ${DUEL.respawn} segundos.`),
     p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, munição, escudos e outras armas aparecem na tela. Mantenha na mira para pegar e toque em TROCAR para mudar de arma. Com campo, munição e escudo acabam: é preciso achar mais.'),
     p(b('Em pé ou deitado'), ' · Segure o celular como preferir e vire quando quiser. Se a tela não girar, use o botão de girar, no alto.'),
-    p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A mira aproxima e aumenta o alcance.'),
-    p(b('Atenção'), ' · Antes do duelo, escaneie o adversário: o jogo reconhece as cores da roupa e só ele leva dano. Roupas parecidas podem confundir.'),
+    p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A MIRA tem dois níveis: toque de novo para aproximar mais e acertar de longe.'),
+    p(b('Atenção'), ' · Antes do duelo, escaneie o adversário de corpo inteiro, dos pés à cabeça: o jogo reconhece as cores da roupa e só ele leva dano. Roupas parecidas podem confundir.'),
     p(b('Solo'), ` · Derrube drones por ${SOLO.seconds} segundos. A arma melhora conforme você abate. Com a câmera, gire o celular para mirar; no treino, toque nos drones.`),
     p(b('Segurança'), ' · Jogue em local aberto e plano, longe de ruas e escadas. As imagens da câmera não saem do seu aparelho.'),
   ], [['Entendi', closePopup]]);
@@ -78,7 +78,7 @@ function enterArena(kind) {
   camera.video.hidden = $('sky').hidden = false;
   if (useCamera) $('sky').hidden = true; else camera.video.hidden = true;
   $('downed').hidden = true; $('align').hidden = !gyro;
-  setScope(false, true); zoom = 0;
+  setScope(0, true); zoom = 0; view.zoomLevel = 1;
   resize();
   followTurn(() => hint('Para jogar deitado, ligue a rotação automática do celular.', 5));
 }
@@ -247,10 +247,12 @@ function finishDuel(final) {
 function hint(message, seconds) { $('hint').textContent = message; hintUntil = performance.now() + seconds * 1000; }
 function setScope(on, silent) {
   scoped = on;
-  $('scope').setAttribute('aria-pressed', String(on));
-  $('scopeText').textContent = on ? String(game?.zoomLevel ?? 1.6).replace('.', ',') + '×' : 'MIRA';
-  if (!silent) sfx.scope(on);
+  $('scope').setAttribute('aria-pressed', String(on > 0));
+  $('scopeText').textContent = on ? String(game.zooms[on - 1]).replace('.', ',') + '×' : 'MIRA';
+  if (!silent) sfx.scope(on > 0);
 }
+/** Cada toque aproxima mais; depois do último nível, volta ao normal. */
+const nextScope = () => setScope((scoped + 1) % (game.zooms.length + 1));
 const canAct = () => state === 'play';
 function point(e) {
   const r = arena.getBoundingClientRect();
@@ -272,7 +274,7 @@ for (const type of ['pointerup', 'pointercancel', 'blur']) {
   addEventListener(type, e => { if (type === 'blur' || e.pointerId === finger) { view.held = false; finger = null; } });
 }
 // pointerdown: responde na hora, mesmo com outro dedo segurando ATIRAR.
-$('scope').onpointerdown = () => { if (canAct()) setScope(!scoped); };
+$('scope').onpointerdown = () => { if (canAct()) nextScope(); };
 $('reload').onpointerdown = () => { if (canAct()) game.reload?.(); };
 $('shield').onpointerdown = () => { if (canAct()) game.shield?.(); };
 $('swap').onpointerdown = () => { if (canAct() && game.swap) { game.swap(); setScope(scoped, true); } };
@@ -291,7 +293,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') mode === 'duel' ? askQuit() : pauseSolo();
   if (!canAct() || !$('overlay').hidden) return;
   const k = e.key.toLowerCase();
-  if (k === 'm' && !e.repeat) setScope(!scoped);
+  if (k === 'm' && !e.repeat) nextScope();
   if (k === 'r') game.reload?.();
   if (k === 'e') game.shield?.();
   if (k === 'q' && game.swap) { game.swap(); setScope(scoped, true); }
@@ -347,7 +349,8 @@ function loop(now) {
   // Solo limita o passo para não pular colisões; o duelo segue o tempo real, igual ao do adversário.
   const dt = mode === 'solo' ? Math.min(real, .08) : real;
   zoom += ((scoped ? 1 : 0) - zoom) * (1 - Math.exp(-dt * 18));
-  const mag = 1 + zoom * (game.zoomLevel - 1);
+  if (scoped) { const to = game.zooms[scoped - 1]; view.zoomLevel = zoom < .05 ? to : view.zoomLevel + (to - view.zoomLevel) * (1 - Math.exp(-dt * 18)); }
+  const mag = 1 + zoom * (view.zoomLevel - 1);
   (useCamera ? camera.video : $('sky')).style.transform = `scale(${mag})`;
   hud.clearHud();
   const result = game.frame(dt, zoom);

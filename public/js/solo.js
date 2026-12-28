@@ -26,7 +26,7 @@ export class Solo {
     this.showStats();
   }
 
-  get zoomLevel() { return SOLO.zoom; }
+  get zooms() { return SOLO.zooms; }
   get left() { return Math.max(0, SOLO.seconds - this.t); }
   center() { centerMotion(); this.yaw = this.pitch = 0; }
 
@@ -176,7 +176,7 @@ export class Solo {
       }
       view.aimX = view.w / 2; view.aimY = view.h / 2;
     }
-    const mag = 1 + zoom * (SOLO.zoom - 1);
+    const mag = 1 + zoom * (view.zoomLevel - 1);
     stage.look(this.yaw, this.pitch, mag);
     if (this.drones.length < Math.min(5, 3 + Math.floor(this.t / 20))) this.spawn();
     for (const d of this.drones) this.move(d, dt);

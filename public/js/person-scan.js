@@ -2,6 +2,7 @@
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
 import { camera } from './camera.js';
+import { cutBottom, cutTop } from './aim.js';
 
 const SIDES = ['de frente', 'de lado', 'de costas', 'do outro lado'], SHOTS = 5, TURN = 2600, GAP = 160;
 
@@ -25,7 +26,7 @@ export class PersonScan {
     $('scanLabel').textContent = 'lados do adversário';
     $('scanNext').textContent = 'Concluir';
     $('scanNext').disabled = this.side < 2;
-    $('scanHelp').textContent = 'De corpo inteiro, a uns 3 metros, sem outras pessoas na imagem';
+    $('scanHelp').textContent = 'Dos pés à cabeça, a uns 3 ou 4 metros, sem outras pessoas na imagem';
   }
 
   look() {
@@ -34,16 +35,19 @@ export class PersonScan {
     // O adversário é quem está no centro e maior.
     const one = people.filter(b => Math.abs(b.x + b.w / 2 - .5) < .3).sort((a, b) => b.h - a.h)[0];
     const crowd = one && people.some(b => b !== one && b.h > one.h * .6);
-    const good = one && !crowd && one.h > .3 && one.look;
+    // Corpo cortado estraga o reconhecimento: as cores ficam na altura errada.
+    const cut = one && (cutTop(one) || cutBottom(one) || one.h < one.w * 1.6), small = one && one.h < .35;
+    const good = one && !crowd && !cut && !small && one.looks;
     $('scanFrame').classList.toggle('good', !!good);
     if (now < this.wait) { this.tip(`Peça para ficar ${side}`); return; }
     if (!one) { this.tip(`Aponte para o adversário, ${side}`); return; }
     if (crowd) { this.tip('Há mais alguém na imagem. Deixe só o adversário.'); return; }
+    if (cut) { this.tip('Afaste-se: precisa aparecer dos pés à cabeça'); return; }
     if (!good) { this.tip('Chegue um pouco mais perto'); return; }
     this.tip('Segure firme…');
     if (now - this.last < GAP) return;
     this.last = now;
-    this.views.push(one.look);
+    this.views.push(one.looks[0]);
     if (++this.shots < SHOTS) return;
     this.shots = 0; this.side++; this.wait = now + TURN;
     sfx.found(); vibrate(40); this.show();

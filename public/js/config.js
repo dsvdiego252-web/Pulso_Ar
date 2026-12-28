@@ -11,16 +11,18 @@ export const DUEL = {
 };
 
 // tolerance: folga da mira, em fração da área analisada pela câmera; spread: a mesma folga desenhada na tela.
+// zooms: aproximações do botão MIRA. head: quanto o dano multiplica na cabeça (nas pernas vale LEGS).
 // near: dano à queima-roupa; far: dano de longe. burst: tiros por toque; pause: espera entre rajadas.
 // item: só aparece escondida no campo. Toda arma achada vale até o jogador ser abatido.
 export const WEAPONS = {
-  spark:   { name: 'Faísca',    info: 'Leve, recarga rápida',  near: 17, far: 17, head: 2, interval: .27, mag: 12, reload: 1.1, zoom: 1.6, tolerance: .035, spread: 0, auto: false },
-  ion:     { name: 'Íon',       info: 'Rajadas de três',       near: 11, far: 11, head: 2, interval: .09, burst: 3, pause: .4, mag: 24, reload: 1.7, zoom: 1.6, tolerance: .03, spread: 0, auto: true },
-  vortex:  { name: 'Vórtice',   info: 'Devastadora de perto',  near: 34, far: 9, head: 1.2, interval: .75, mag: 6, reload: 2, zoom: 1.25, tolerance: .11, spread: 22, auto: false },
-  prism:   { name: 'Prisma',    info: 'Longe, forte e lenta',  near: 40, far: 40, head: 2.5, interval: 1.1, mag: 4, reload: 2.4, zoom: 2.6, tolerance: .008, spread: 0, auto: false },
-  eclipse: { name: 'Eclipse',   info: 'Achada no campo',       near: 50, far: 36, head: 1.2, interval: .7, mag: 8, reload: 2.2, zoom: 1.4, tolerance: .1, spread: 20, auto: false, item: true },
-  nova:    { name: 'Supernova', info: 'Achada no campo',       near: 60, far: 60, head: 1.2, interval: 1.2, mag: 5, reload: 2.6, zoom: 1.6, tolerance: .15, spread: 32, auto: false, item: true },
+  spark:   { name: 'Faísca',    info: 'Leve, recarga rápida',  near: 17, far: 17, head: 2, interval: .27, mag: 12, reload: 1.1, zooms: [1.8, 3.2], tolerance: .035, spread: 0, auto: false },
+  ion:     { name: 'Íon',       info: 'Rajadas de três',       near: 11, far: 11, head: 2, interval: .09, burst: 3, pause: .4, mag: 24, reload: 1.7, zooms: [1.8, 3.2], tolerance: .03, spread: 0, auto: true },
+  vortex:  { name: 'Vórtice',   info: 'Devastadora de perto',  near: 34, far: 9, head: 1.6, interval: .75, mag: 6, reload: 2, zooms: [1.4, 2.5], tolerance: .11, spread: 22, auto: false },
+  prism:   { name: 'Prisma',    info: 'Longe, forte e lenta',  near: 40, far: 40, head: 2.5, interval: 1.1, mag: 4, reload: 2.4, zooms: [2.6, 5], tolerance: .008, spread: 0, auto: false },
+  eclipse: { name: 'Eclipse',   info: 'Achada no campo',       near: 50, far: 36, head: 1.5, interval: .7, mag: 8, reload: 2.2, zooms: [1.6, 3], tolerance: .1, spread: 20, auto: false, item: true },
+  nova:    { name: 'Supernova', info: 'Achada no campo',       near: 60, far: 60, head: 1.5, interval: 1.2, mag: 5, reload: 2.6, zooms: [1.8, 3.2], tolerance: .15, spread: 32, auto: false, item: true },
 };
+export const LEGS = .5;       // parte do dano que vale nas pernas
 export const BASIC = 'spark'; // usada quando a arma pedida não existe
 
 export const FIELD = {
@@ -36,7 +38,7 @@ export const FIELD = {
 };
 
 export const SOLO = {
-  seconds: 60, hp: 100, damage: 20, zoom: 1.6,
+  seconds: 60, hp: 100, damage: 20, zooms: [1.6, 2.6],
   // Progressão: a arma melhora com os abates. blast: alcance da explosão, em pixels.
   levels: [
     { kills: 0, weapon: 'spark', interval: .19, blast: 0 },
@@ -53,12 +55,14 @@ export const DETECTOR = {
   maxAge: 350,        // ms: detecção mais velha que isso não vale para acertar
   grace: 300,         // ms: um tiro pode ser confirmado pela análise seguinte
   same: .72,          // semelhança mínima com o adversário escaneado (0 a 1): menor aceita mais, maior confunde menos
+  keep: .08,          // folga de semelhança para quem já vinha sendo reconhecido
+  boost: 1.6,         // quanto a análise pode aproximar além do que a tela mostra, para achar quem está longe
   nearSize: .62,      // altura do alvo, em fração da imagem, para contar como "perto"
 };
 
 // Alfabeto sem letras que se confundem (I, O, Q…).
 export const ROOM = { prefix: 'pulso-ar-v3-', alphabet: 'ABCDEFGHJKLMNPRSTUVWXYZ', length: 5 };
-export const VERSION = 6; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
+export const VERSION = 7; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
 // Servidores públicos de mensagens usados quando a ligação direta não abre. Ao mudar, ajuste a CSP
 // em index.html e vercel.json.
 export const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];

@@ -17,10 +17,10 @@ if (!existsSync(photo)) {
 }
 const cam = (name, crop) => {
   const file = `${out}/${name}.y4m`;
-  if (!existsSync(file)) execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', photo, '-t', '1', '-r', '10', '-vf', `crop=${crop},scale=720:1280`, '-pix_fmt', 'yuv420p', file]);
+  if (!existsSync(file)) execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', photo, '-t', '1', '-r', '10', '-vf', `${crop},scale=720:1280`, '-pix_fmt', 'yuv420p', file]);
   return file;
 };
-const person = cam('adversario', '230:408:170:440'), empty = cam('vazio', '330:586:400:40');
+const person = cam('corpo-inteiro', 'crop=140:500:215:385,pad=560:996:210:248:0x8a8f94'), empty = cam('vazio', 'crop=330:586:400:40');
 
 const kids = [
   spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}`, RELE: `localhost:${RELAY}` }, stdio: 'inherit' }),

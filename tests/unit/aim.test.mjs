@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aimAt, headOf } from '../../public/js/aim.js';
+import { aimAt, bodyOf, headOf } from '../../public/js/aim.js';
+import { nextCrop } from '../../public/js/detector.js';
 import { cleanCode, newCode } from '../../public/js/net.js';
 
-const body = { x: .4, y: .2, w: .2, h: .7 };
+const body = { x: .4, y: .25, w: .2, h: .7 };
 
 test('mira no tronco acerta o corpo', () => {
   const hit = aimAt([body], .02);
-  assert.equal(hit.box, body); assert.equal(hit.head, false); assert.equal(hit.near, true);
+  assert.equal(hit.box, body); assert.equal(hit.zone, 'body'); assert.equal(hit.near, true);
 });
 test('mira no topo da caixa acerta a cabeça', () => {
-  assert.equal(aimAt([{ x: .4, y: .46, w: .2, h: .5 }], .02).head, true);
+  assert.equal(aimAt([{ x: .4, y: .46, w: .2, h: .5 }], .02).zone, 'head');
 });
 test('fora da pessoa erra; a folga da arma amplia o acerto', () => {
   const beside = { x: .55, y: .2, w: .2, h: .7 };
@@ -32,4 +33,22 @@ test('cabeça fica dentro da caixa', () => {
 test('código da sala', () => {
   for (let i = 0; i < 200; i++) { const c = newCode(); assert.equal(cleanCode(c.toLowerCase()), c); }
   for (const bad of ['ABC', 'ABCDO', '', null, '<b>AB']) assert.equal(cleanCode(bad), null);
+});
+test('metade de baixo do corpo são as pernas, mesmo com o corpo cortado na imagem', () => {
+  assert.equal(aimAt([{ x: .4, y: .05, w: .2, h: .6 }], .02).zone, 'legs');
+  // De perto, só o busto aparece: o centro da imagem é o tronco, não a perna.
+  assert.equal(aimAt([{ x: .2, y: .1, w: .6, h: .9 }], .02).zone, 'body');
+  // Só as pernas aparecem, vindas do alto da imagem.
+  assert.equal(aimAt([{ x: .3, y: 0, w: .4, h: .7 }], .02).zone, 'legs');
+  assert.ok(bodyOf({ x: .2, y: .1, w: .6, h: .9 }).h > 1.3);
+  assert.equal(bodyOf(body), body);
+});
+test('a análise se ajusta à distância da pessoa', () => {
+  const far = nextCrop([{ x: .47, y: .42, w: .06, h: .16 }], 1, 1);
+  assert.ok(far < .7 && far >= 1 / 1.6 - 1e-9);
+  assert.ok(nextCrop([{ x: .47, y: .42, w: .06, h: .16 }], 1, 3) < .3); // com luneta aproxima mais
+  assert.equal(nextCrop([{ x: .3, y: .02, w: .4, h: .96 }], .3, 5), .3 * 1.5); // cortada: abre
+  assert.equal(nextCrop([{ x: .05, y: .4, w: .06, h: .16 }], 1, 1), 1); // na beirada: não perde de vista
+  const seen = new Set([0, 1, 2].map(t => nextCrop([], 1, 4, t)));
+  assert.equal(seen.size, 3);
 });
