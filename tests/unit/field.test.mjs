@@ -71,6 +71,19 @@ test('os itens não repetem lugar, só saem uma vez e voltam em outro ponto', ()
   assert.deepEqual(cleanItems([{ id: 1, place: 2, kind: 'constructor' }, null, { id: 1, place: 2, kind: 'life', x: 1 }]), [{ id: 1, place: 2, kind: 'life' }]);
 });
 
+test('em milhares de sorteios nenhum item volta ao lugar de onde saiu', () => {
+  for (const places of [4, 5, 6, 9, 15]) for (let run = 0; run < 400; run++) {
+    const k = new ItemKeeper(places);
+    k.tick(100);
+    for (let t = 200, n = 0; n < 6; n++, t += 100) {
+      const { id, place } = k.list[Math.floor(Math.random() * k.list.length)];
+      k.take(id, t); k.tick(t + FIELD.every);
+      assert.notEqual(k.list.at(-1).place, place);
+      assert.equal(new Set(k.list.map(i => i.place)).size, k.target);
+    }
+  }
+});
+
 test('efeitos dos itens e munição limitada', () => {
   const r = new DuelRules({ host: true, weapon: 'pulse', foeWeapon: 'pulse', field: true });
   r.me.hp = 70; r.pick('life'); assert.equal(r.me.hp, DUEL.hp);

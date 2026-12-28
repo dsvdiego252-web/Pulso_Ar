@@ -15,22 +15,22 @@ export class ItemKeeper {
     this.target = Math.max(2, Math.min(5, Math.round(places * .45)));
     this.list = [];
     this.next = 0;
-    this.due = Array.from({ length: this.target }, (_, i) => FIELD.first + i * 2);
+    this.due = Array.from({ length: this.target }, (_, i) => ({ at: FIELD.first + i * 2, last: -1 })); // last: de onde saiu, para não voltar ali
     this.recent = []; // lugares usados há pouco não repetem
   }
 
   /** Repõe itens vencidos. Devolve true se a lista mudou. */
   tick(t) {
-    const ready = this.due.filter(d => d <= t);
+    const ready = this.due.filter(d => d.at <= t);
     if (!ready.length) return false;
-    this.due = this.due.filter(d => d > t);
-    for (const _ of ready) this.hide();
+    this.due = this.due.filter(d => d.at > t);
+    for (const d of ready) this.hide(d.last);
     return true;
   }
 
-  hide() {
+  hide(last) {
     const used = new Set(this.list.map(i => i.place));
-    let free = Array.from({ length: this.places }, (_, i) => i).filter(i => !used.has(i));
+    let free = Array.from({ length: this.places }, (_, i) => i).filter(i => !used.has(i) && i !== last);
     const fresh = free.filter(i => !this.recent.includes(i));
     if (fresh.length) free = fresh;
     const place = free[Math.floor(this.random() * free.length)];
@@ -43,8 +43,9 @@ export class ItemKeeper {
   take(id, t) {
     const at = this.list.findIndex(i => i.id === id);
     if (at < 0) return null;
-    this.due.push(t + FIELD.every);
-    return this.list.splice(at, 1)[0].kind;
+    const [{ kind, place }] = this.list.splice(at, 1);
+    this.due.push({ at: t + FIELD.every, last: place });
+    return kind;
   }
 }
 
