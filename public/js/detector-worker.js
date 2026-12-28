@@ -1,4 +1,5 @@
 // Detecção de pessoas fora da linha principal, para a tela não engasgar.
+import './local-only.js';
 import { FilesetResolver, ObjectDetector } from '../vendor/mediapipe-1.5.0/vision_bundle.js';
 import { DETECTOR } from './config.js';
 

@@ -30,12 +30,14 @@ async function player(name, camera) {
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${camera}`, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   browsers.push(browser);
   const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] });
+  ctx.on('request', r => { if (/^http/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') external.push(r.url()); });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('INFO:')) errors.push(`${name}: ${m.text()}`); });
   return page;
 }
-const url = `http://localhost:${PORT}/?sinal=localhost:${SIGNAL}`;
+const external = [];
+const url = `http://localhost:${PORT}${process.env.BASE ?? ''}/?sinal=localhost:${SIGNAL}`;
 const num = (page, id) => page.locator(id).textContent().then(Number);
 const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png` });
 
@@ -110,6 +112,7 @@ try {
   // Adversário sai: o outro é avisado.
   await beto.click('#pause'); await beto.getByText('Sair da partida').click();
   await ana.waitForFunction(() => document.getElementById('heading').textContent === 'Fim do duelo');
+  assert.deepEqual(external, [], 'nada pode sair para outros servidores');
   assert.deepEqual(errors, []);
   console.log('Duelo completo: sala, QR, sala cheia, detecção, abate, escudo, fim, revanche e saída.');
 } catch (e) {

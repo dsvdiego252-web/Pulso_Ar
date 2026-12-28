@@ -20,6 +20,11 @@ npm start
 
 Abra http://localhost:5173. No celular, a câmera só funciona em endereço **https**, então use a versão publicada.
 
+## Publicar
+
+- **GitHub Pages:** em *Settings > Pages > Source*, escolha *GitHub Actions*. A cada envio, `.github/workflows/pages.yml` testa e publica.
+- **Vercel:** importe o repositório; `vercel.json` já traz a configuração.
+
 ## Como funciona
 
 | Arquivo em `public/js` | Função |
@@ -35,9 +40,9 @@ Abra http://localhost:5173. No celular, a câmera só funciona em endereço **ht
 
 **Acerto.** Um modelo EfficientDet-Lite0 roda no próprio aparelho e localiza pessoas no centro da imagem. Se a mira está sobre uma delas, o tiro é enviado ao adversário, que desconta a própria vida. O jogo reconhece *uma pessoa*, não *quem* ela é: joguem só os dois na área.
 
-**Rede.** A partida vai direto de um celular ao outro por WebRTC. O servidor público gratuito do [PeerJS](https://peerjs.com) serve para os aparelhos se encontrarem e, em algumas redes, como retransmissor. Ele não oferece garantia de disponibilidade; para muitos jogadores, vale hospedar um servidor próprio (`peerOptions` em `net.js` e a CSP em `vercel.json`).
+**Rede.** A partida vai direto de um celular ao outro por WebRTC. O servidor público gratuito do [PeerJS](https://peerjs.com) serve para os aparelhos se encontrarem e, em algumas redes, como retransmissor. Ele não oferece garantia de disponibilidade; para muitos jogadores, vale hospedar um servidor próprio (`peerOptions` em `net.js` e a CSP em `vercel.json` e `index.html`).
 
-**Privacidade.** As imagens da câmera nunca saem do aparelho. A política de segurança em `vercel.json` só libera conexões com o próprio site e com o PeerJS, o que também bloqueia a telemetria da biblioteca de visão.
+**Privacidade.** As imagens da câmera nunca saem do aparelho. A política de segurança da página (em `index.html` e `vercel.json`) só libera conexões com o próprio site e com o PeerJS, e `local-only.js` bloqueia a telemetria da biblioteca de visão.
 
 ## Testes
 
