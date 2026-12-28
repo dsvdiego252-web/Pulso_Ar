@@ -53,6 +53,7 @@
 <div id="invite" hidden><canvas id="qr" role="img" aria-label="QR do convite"></canvas><div><small>CÓDIGO DA SALA</small><b id="roomCode"></b><button id="share">Enviar convite</button></div></div>
 <div id="match" hidden><div id="foeInfo"></div><div id="weapons" role="group" aria-label="Arma"></div><button class="primary" id="ready">Estou pronto</button></div>
 </div>
+<div id="fieldBox" hidden><div><b>Campo de batalha</b><span id="fieldText"></span></div><button id="scanField">Escanear campo</button><button id="dropField" hidden>Retirar</button></div>
 <p id="status" role="status"></p>
 <button id="lobbyBack">Voltar</button>
 </section></div>
@@ -66,10 +67,12 @@
 <div id="timebar"></div><div id="hint" role="status"></div><div id="count"></div>
 <div id="downed" hidden><b>ABATIDO</b><span>Você volta em</span><strong id="backIn">5</strong></div>
 <button class="round" id="align" aria-label="Centralizar mira" hidden><svg viewBox="0 0 24 24"><path d="M5 7a9 9 0 1 1-1.8 7M4 2v6h6"/></svg></button>
+<div id="scanner" hidden><div id="scanTop"><b id="scanCount">0</b><span id="scanLabel"></span></div><i id="scanFrame"></i>
+<div id="scanBottom"><p id="scanTip" role="status"></p><small id="scanHelp"></small><div class="row"><button class="primary" id="scanNext">Conferir</button><button id="scanCancel">Cancelar</button></div></div></div>
 <div id="controls">
 <div class="stack"><button id="shield" class="duel-only"><svg><use href="#guard"/></svg><span id="shieldText">ESCUDO</span></button>
 <button id="scope" aria-pressed="false"><svg><use href="#target"/></svg><span id="scopeText">MIRA</span></button></div>
-<div class="stack"><button id="reload" class="duel-only" aria-label="Recarregar"><svg><use href="#clip"/></svg><b id="ammo">0</b></button>
+<div class="stack"><button id="reload" class="duel-only" aria-label="Recarregar"><svg><use href="#clip"/></svg><b id="ammo">0</b><small id="reserve" hidden></small></button>
 <button id="fire" aria-label="Atirar"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-13h-7Z" fill="currentColor"/></svg><span>ATIRAR</span></button></div></div>
 </div>
 <div id="overlay" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading" id="dialog">

@@ -44,6 +44,8 @@ Abra http://localhost:5173. No celular, a câmera só funciona em endereço **ht
 
 **Rede.** A sala usa duas vias ao mesmo tempo. A preferida é a ligação direta entre os celulares (WebRTC), apresentada pelo servidor público do [PeerJS](https://peerjs.com). Se a rede impedir, a partida segue por retransmissão em servidores MQTT públicos (`relay.js`), cifrada com uma chave derivada do código da sala. São serviços gratuitos, sem garantia de disponibilidade; para muitos jogadores, vale hospedar os próprios (`RELAYS` em `config.js`, `endpoints` em `net.js` e a CSP em `vercel.json` e `index.html`).
 
+**Campo de batalha (protótipo).** Quem cria a sala pode escanear o local. `places.js` guarda de 4 a 15 lugares como pontos marcantes da imagem (FAST + BRIEF, conferidos por geometria), sem mapa 3D. O resumo numérico vai ao outro celular (`field.js`); fotos e vídeo não são guardados nem enviados. O anfitrião sorteia e entrega os itens (`items.js`), e os ajustes ficam em `FIELD`, no `config.js`. Com campo, a munição é limitada. Não reconhece paredes lisas, mudanças fortes de luz nem ângulos muito diferentes do gravado.
+
 **Privacidade.** As imagens da câmera nunca saem do aparelho. A política de segurança da página (em `index.html` e `vercel.json`) só libera conexões com o próprio site e com os servidores da sala, e `local-only.js` bloqueia a telemetria da biblioteca de visão.
 
 ## Testes

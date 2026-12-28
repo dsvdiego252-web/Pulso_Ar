@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { DUEL, FIELD, WEAPONS } from '../../public/js/config.js';
+import { DuelRules } from '../../public/js/duel-rules.js';
+import { FieldShare } from '../../public/js/field.js';
+import { cleanItems, ItemKeeper } from '../../public/js/items.js';
+import { extract, KNOWN, match, pack, recognize, Survey, unpack } from '../../public/js/places.js';
+
+const W = 400, H = 300;
+/** Cena sintética vista com giro, escala, deslocamento e luz diferentes. */
+function scene(seed, { angle = 0, zoom = 1, dx = 0, dy = 0, light = 1 } = {}) {
+  let n = seed * 7919 + 1;
+  const rand = () => (n = n * 16807 % 2147483647) / 2147483647;
+  const shapes = Array.from({ length: 170 }, () => ({ x: rand() * 640 - 320, y: rand() * 560 - 280, w: 6 + rand() * 46, h: 6 + rand() * 46, v: 25 + rand() * 170 }));
+  const out = new Uint8ClampedArray(W * H), c = Math.cos(angle) / zoom, s = Math.sin(angle) / zoom;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x - W / 2 - dx, v = y - H / 2 - dy, px = c * u + s * v, py = -s * u + c * v;
+    let value = 90;
+    for (const r of shapes) if (px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h) value = r.v;
+    out[y * W + x] = value * light;
+  }
+  return extract(out, W, H);
+}
+
+test('reconhece o mesmo lugar com giro, distância e luz diferentes, e diz onde está', () => {
+  const base = scene(1), m = match(base, scene(1, { angle: .3, zoom: 1.25, dx: 25, dy: -14, light: .7 }));
+  assert.ok(m.inliers >= KNOWN * 2, `confirmações: ${m.inliers}`);
+  const [x, y] = m.map(W / 2, H / 2);
+  assert.ok(Math.hypot(x - W / 2 - 25, y - H / 2 + 14) < 12);
+  assert.ok(Math.abs(m.scale - 1.25) < .12);
+});
+
+test('não confunde lugares diferentes', () => {
+  const places = [1, 2, 3].map(i => ({ views: [scene(i)] }));
+  assert.equal(recognize(places, scene(2, { zoom: .9 })).index, 1);
+  for (const other of [7, 8, 9]) assert.equal(recognize(places, scene(other)), null);
+});
+
+test('a gravação guarda lugares novos só com a imagem parada e não repete', () => {
+  const survey = new Survey(2), a = scene(1), b = scene(2), events = f => survey.add(f).event;
+  assert.equal(events(a), 'moving');
+  assert.equal(events(a), 'look');
+  assert.equal(events(a), 'new');
+  assert.equal(events(a), 'known');
+  assert.equal(events(b), 'moving');
+  events(b); assert.equal(events(b), 'new');
+  const c = scene(3); events(c); assert.equal(events(c), 'full');
+  assert.equal(events(extract(new Uint8ClampedArray(W * H).fill(90), W, H)), 'plain');
+});
+
+test('o campo vai e volta igual, e dados inválidos são recusados', () => {
+  const places = [{ views: [scene(1), scene(1, { zoom: 1.2 })] }, { views: [scene(2)] }], back = unpack(pack(places));
+  assert.deepEqual(back.map(p => p.views.length), [2, 1]);
+  assert.deepEqual(back[1].views[0].desc, places[1].views[0].desc);
+  assert.equal(recognize(back, scene(2)).index, 1);
+  assert.throws(() => unpack(pack(places).slice(0, 500)));
+  assert.throws(() => unpack(new Uint8Array(40).fill(255)));
+});
+
+test('os itens não repetem lugar, só saem uma vez e voltam em outro ponto', () => {
+  const k = new ItemKeeper(6);
+  k.tick(100);
+  assert.equal(k.list.length, k.target);
+  assert.equal(new Set(k.list.map(i => i.place)).size, k.target);
+  const { id, place, kind } = k.list[0];
+  assert.equal(k.take(id, 100), kind);
+  assert.equal(k.take(id, 100), null);
+  assert.equal(k.tick(100 + FIELD.every - .1), false);
+  assert.equal(k.tick(100 + FIELD.every), true);
+  assert.notEqual(k.list.at(-1).place, place);
+  assert.deepEqual(cleanItems([{ id: 1, place: 2, kind: 'constructor' }, null, { id: 1, place: 2, kind: 'life', x: 1 }]), [{ id: 1, place: 2, kind: 'life' }]);
+});
+
+test('efeitos dos itens e munição limitada', () => {
+  const r = new DuelRules({ host: true, weapon: 'pulse', foeWeapon: 'pulse', field: true });
+  r.me.hp = 70; r.pick('life'); assert.equal(r.me.hp, DUEL.hp);
+  r.reserve = 0; r.ammo = 0;
+  r.reload(); assert.equal(r.reloadUntil - r.t, WEAPONS.pulse.reload * FIELD.slow);
+  r.pick('ammo'); assert.deepEqual([r.reserve, r.ammo, r.reloading], [FIELD.mags, WEAPONS.pulse.mag, false]);
+  r.reload(); assert.equal(r.reserve, FIELD.mags); // cheia: não gasta
+  r.shield(); r.t += 5; r.pick('shield'); assert.equal(r.shield(), true);
+  r.t += 5; r.pick('bolt'); assert.equal(r.weaponKey, 'bolt');
+  r.me.hp = 1; r.budget = 3; r.takeHit({ near: true });
+  assert.equal(r.weaponKey, 'pulse');
+  assert.equal(r.pick('life'), false);
+  const free = new DuelRules({ host: true, weapon: 'pulse', foeWeapon: 'pulse' });
+  free.reserve = 0; free.ammo = 0; free.reload(); assert.equal(free.reloadUntil, WEAPONS.pulse.reload);
+  free.sync({ weapon: 'bolt' }); assert.equal(free.foeWeaponKey, 'pulse'); // sem campo não há arma especial
+});
+
+test('o envio do campo recupera partes perdidas', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let clock = 0; t.mock.method(performance, 'now', () => clock);
+  const a = { ready: true, count: 5, stamp: 77, text: 'x'.repeat(50000) + 'fim' };
+  const b = { ready: false, stamp: null, clear() {}, async load(text, stamp) { Object.assign(this, { text, stamp, ready: true }); } };
+  let n = 0;
+  const lossy = to => m => { if (++n % 4) queueMicrotask(() => to().receive(m)); };
+  const host = new FieldShare(a, lossy(() => guest), () => {}), guest = new FieldShare(b, lossy(() => host), () => {});
+  assert.equal(host.settled, false);
+  host.offer();
+  for (let i = 0; i < 200 && !host.settled; i++) { clock += 500; t.mock.timers.tick(500); await new Promise(r => setImmediate(r)); }
+  assert.equal(b.text, a.text);
+  assert.equal(host.settled, true);
+  host.reset(); guest.reset();
+});

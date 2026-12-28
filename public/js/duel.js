@@ -1,5 +1,6 @@
 // Modo duelo: liga as regras à câmera, à detecção de pessoas, à rede e à tela.
-import { DETECTOR } from './config.js';
+import { DETECTOR, FIELD } from './config.js';
+import { cleanItems, ItemKeeper, ITEMS } from './items.js';
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
 import { camera } from './camera.js';
@@ -10,14 +11,19 @@ import * as hud from './hud.js';
 import * as stage from './stage.js';
 
 export class Duel {
-  constructor(view, { room, detector, weapon, foe, onhint }) {
-    Object.assign(this, { view, room, detector, onhint, foeName: foe.name, weaponKey: weapon });
-    this.rules = new DuelRules({ host: room.host, weapon, foeWeapon: foe.weapon });
+  constructor(view, { room, detector, weapon, foe, onhint, field = null }) {
+    Object.assign(this, { view, room, detector, onhint, field, foeName: foe.name });
+    this.rules = new DuelRules({ host: room.host, weapon, foeWeapon: foe.weapon, field: !!field });
+    this.keeper = field && room.host ? new ItemKeeper(field.count) : null;
+    this.items = []; this.seen = null; this.lastLook = 0; this.lastList = -10;
+    this.asked = -10; this.given = new Map(); this.taken = new Set();
+    this.picks = 0;
     this.frozen = false;     // conexão caiu: relógio parado
     this.pending = [];       // tiros à espera da próxima análise da câmera
     this.damageAt = -5; this.damage = 0; this.lastShot = -10; this.lastReport = 0;
     this.pressed = false;    // armas sem rajada disparam uma vez por toque
-    stage.setWeapon(weapon);
+    stage.setWeapon(this.shownWeapon = weapon);
+    $('reserve').hidden = !field;
     stage.look(0, 0, 1);
     hud.clearEffects();
     detector.reset();
@@ -26,6 +32,7 @@ export class Duel {
     this.show();
   }
 
+  get weaponKey() { return this.rules.weaponKey; }
   get zoomLevel() { return this.rules.weapon.zoom; }
   get left() { return this.rules.left; }
 
@@ -91,6 +98,66 @@ export class Duel {
       } else if (msg.result === 'shield') { hud.label(w / 2, y, 'ESCUDO', '#38e8ff'); sfx.blocked(); }
       else if (msg.result === 'immune') hud.label(w / 2, y, 'PROTEGIDO', '#d5c8ff');
     } else if (msg.t === 'state') { r.sync(msg); this.show(); }
+    else if (!this.field) return;
+    else if (msg.t === 'items') { if (!this.keeper) this.items = cleanItems(msg.list); }
+    else if (msg.t === 'take') { if (this.keeper) this.deliver(msg.id); }
+    else if (msg.t === 'got') { if (!this.keeper) this.collect(msg.id, msg.kind); }
+  }
+
+  // ---------- Itens escondidos ----------
+  /** Anfitrião entrega ao convidado. Pedido repetido (resposta perdida) recebe a mesma resposta. */
+  deliver(id) {
+    if (!this.given.has(id)) {
+      const kind = this.keeper.take(id, this.rules.t);
+      if (kind) this.given.set(id, kind);
+      this.listItems();
+    }
+    if (this.given.has(id)) this.room.send({ t: 'got', id, kind: this.given.get(id) });
+  }
+  listItems() { this.items = this.keeper.list; this.lastList = this.rules.t; this.room.send({ t: 'items', list: this.items }); }
+
+  collect(id, kind) {
+    if (this.taken.has(id) || !Object.hasOwn(ITEMS, kind)) return;
+    this.taken.add(id);
+    this.items = this.items.filter(i => i.id !== id);
+    this.seen = null;
+    if (!this.rules.pick(kind)) return;
+    this.picks++;
+    const { w, h } = this.view, { got, color } = ITEMS[kind];
+    hud.burst(w / 2, h / 2, color, 30); this.onhint(got, 2.2); sfx.pick(); vibrate([40, 40, 90]);
+    this.report(); this.show();
+  }
+
+  async look() {
+    this.lastLook = performance.now();
+    const hit = await this.field.see('look', camera.video);
+    if (!hit || hit.index < 0 || this.gone) return;
+    const item = this.items.find(i => i.place === hit.index);
+    // Muito longe (ou perto demais) do lugar gravado ainda não vale.
+    if (!item || hit.scale < FIELD.near || hit.scale > FIELD.close) return;
+    if (this.seen?.id !== item.id) { this.seen = { ...item, held: 0, x: hit.x, y: hit.y }; sfx.found(); vibrate(35); }
+    Object.assign(this.seen, { tx: hit.x, ty: hit.y, at: performance.now(), ms: hit.ms });
+  }
+
+  frameItems(dt, mag) {
+    const r = this.rules, { w, h } = this.view, now = performance.now();
+    if (this.keeper && !this.frozen && (this.keeper.tick(r.t) || r.t - this.lastList > 2)) this.listItems();
+    if (now - this.lastLook > 300) this.look();
+    const s = this.seen, { videoWidth: vw, videoHeight: vh } = camera.video;
+    if (!s || !vw) return;
+    if (now - s.at > 700 + s.ms || !this.items.some(i => i.id === s.id)) { this.seen = null; return; }
+    const ease = 1 - Math.exp(-dt * 9);
+    s.x += (s.tx - s.x) * ease; s.y += (s.ty - s.y) * ease;
+    const fit = Math.max(w / vw, h / vh) * mag, x = w / 2 + (s.x - .5) * vw * fit, y = h / 2 + (s.y - .5) * vh * fit;
+    const centered = Math.hypot(x - w / 2, y - h / 2) < Math.min(w, h) * .3;
+    if (centered && !r.down && !this.frozen) s.held += dt; else s.held = Math.max(0, s.held - dt);
+    hud.item(x, y, s.kind, ITEMS[s.kind], Math.min(1, s.held / FIELD.hold), r.t);
+    if (s.held < FIELD.hold || r.t - this.asked < .6) return;
+    this.asked = r.t;
+    if (!this.keeper) { this.room.send({ t: 'take', id: s.id }); return; }
+    const { id } = s, kind = this.keeper.take(id, r.t);
+    this.listItems();
+    if (kind) this.collect(id, kind);
   }
 
   report() { this.lastReport = this.rules.t; this.room.send({ t: 'state', ...this.rules.snapshot() }); }
@@ -103,7 +170,10 @@ export class Duel {
     $('foeHealth').style.width = r.foe.hp + '%'; $('foeBox').style.color = r.foe.shield ? '#38e8ff' : hpColor(r.foe.hp);
     $('foeBox').classList.toggle('down', r.foe.down);
     $('myKills').textContent = r.foe.deaths; $('foeKills').textContent = r.me.deaths;
+    if (this.shownWeapon !== r.weaponKey) stage.setWeapon(this.shownWeapon = r.weaponKey);
     $('ammo').textContent = r.reloading ? '…' : r.ammo;
+    $('reserve').textContent = r.reserve ? `+${r.reserve} pente${r.reserve > 1 ? 's' : ''}` : 'sem pentes';
+    $('reserve').classList.toggle('none', !r.reserve);
     $('reload').classList.toggle('low', !r.reloading && r.ammo <= r.weapon.mag * .2);
     $('reload').classList.toggle('busy', r.reloading);
   }
@@ -129,6 +199,7 @@ export class Duel {
         hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, target?.head ? 'CABEÇA' : 'NA MIRA');
       }
     }
+    if (this.field) this.frameItems(dt, mag);
     const muzzle = stage.drawStage({ time: r.t, zoom, sway: 0, kick: recoil(r.t - this.lastShot), lower: r.down ? 1 : r.reloading ? .45 : 0 });
     hud.scopeMask(zoom);
     if (r.shielded) hud.shieldGlow(r.t);
@@ -146,9 +217,9 @@ export class Duel {
 
   stats() {
     const r = this.rules;
-    return { kills: r.foe.deaths, deaths: r.me.deaths, heads: r.heads, accuracy: Math.min(100, Math.round(100 * r.hits / Math.max(1, r.shots))) };
+    return { kills: r.foe.deaths, deaths: r.me.deaths, picks: this.field ? this.picks : null, heads: r.heads, accuracy: Math.min(100, Math.round(100 * r.hits / Math.max(1, r.shots))) };
   }
 
-  dispose() { this.detector.onresult = null; }
+  dispose() { this.gone = true; this.detector.onresult = null; }
 }
 

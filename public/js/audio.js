@@ -61,5 +61,7 @@ export const sfx = {
   orb() { tone(720, 73, .48, .18); },
   guard() { tone(410, 1200, .21); },
   scope(up) { tone(up ? 460 : 790, up ? 970 : 410, .1); },
+  found() { tone(620, 930, .12); setTimeout(() => tone(930, 1400, .14), 110); },
+  pick() { tone(520, 1560, .3, .13); setTimeout(() => tone(1040, 2080, .2, .1), 140); },
   end(good = true) { if (good) tone(320, 950, .6); else tone(500, 110, .8); },
 };

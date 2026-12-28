@@ -189,3 +189,27 @@ h2{font-size:25px;margin:6px 0}
 #entry .or{display:none}
 #entry .row{grid-column:1/-1}
 }
+
+/* ---------- Campo de batalha ---------- */
+#fieldBox{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px;padding:12px 14px;border:1px solid #ffffff2e;border-radius:13px;background:#0c0a1e99}
+#fieldBox div{flex:1 1 150px;line-height:1.3}
+#fieldBox b{display:block;font-size:14px}
+#fieldText{font-size:13px;color:#cfc8ee}
+#fieldBox button{font-size:14px;min-height:44px}
+#controls #reload{position:relative}
+#reserve{position:absolute;top:100%;margin-top:2px;white-space:nowrap;font:800 11px system-ui;letter-spacing:0;text-shadow:0 1px 4px #000}
+#reserve.none{color:#ff9aa9}
+#arena.scan>:not(video):not(#scanner){display:none!important}
+#scanner{position:absolute;inset:0;pointer-events:none}
+#scanTop{position:absolute;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:8px 18px;border-radius:16px;background:#110e26e6;border:1px solid #ffffff42;font-weight:700;font-size:15px;white-space:nowrap}
+#scanCount{color:var(--lime);font-size:26px;line-height:1.1}
+#scanFrame{position:absolute;inset:14% 9% 32%;width:auto;height:auto;transform:none;background:none;border:2px dashed #ffffff8c;border-radius:20px}
+#scanBottom{position:absolute;left:14px;right:14px;bottom:max(16px,env(safe-area-inset-bottom));padding:14px;border-radius:18px;background:#110e26e6;border:1px solid #ffffff42;pointer-events:auto;text-align:center}
+#scanTip{margin:0;font-size:16px;font-weight:700;min-height:3em;display:grid;place-items:center}
+#scanTip.good{color:var(--lime)}
+#scanHelp{display:block;color:#cfc8ee;margin:2px 0 10px}
+#arena.scan.landscape #scanFrame{inset:18% 22% 40%}
+#arena.scan.landscape #scanTip{min-height:1.5em}
+#fieldBox div{flex-basis:100%}
+#fieldBox button{flex:1}
+#reload:has(#reserve:not([hidden])){margin-bottom:12px}

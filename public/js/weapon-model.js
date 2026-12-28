@@ -99,6 +99,7 @@ function build() {
 export const LOOKS = {
   pulse: { color: '#bdff24', scale: [1, 1, 1] },
   sniper: { color: '#38e8ff', scale: [.86, .88, 1.3] },
+  bolt: { color: '#ff5cf0', scale: [1.1, 1.05, 1.1] },
   scatter: { color: '#ff9a2e', scale: [1.22, 1.12, .8] },
 };
 export const buildWeapon = build;

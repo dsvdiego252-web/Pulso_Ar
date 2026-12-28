@@ -1,15 +1,18 @@
 // Regras do duelo, sem tela, câmera nem rede: dá para testar com Node.
 // Cada aparelho manda na própria vida. Quem atira avisa "acertei"; quem leva decide o dano.
 // O anfitrião manda no relógio e no fim da partida.
-import { DUEL, WEAPONS } from './config.js';
+import { DUEL, FIELD, WEAPONS } from './config.js';
 
+const own = key => Object.hasOwn(WEAPONS, key) ? key : 'pulse';
 const num = (v, min, max) => Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
 
 export class DuelRules {
-  constructor({ host, weapon, foeWeapon }) {
+  constructor({ host, weapon, foeWeapon, field = false }) {
     this.host = host;
-    this.weapon = WEAPONS[weapon] ?? WEAPONS.pulse;
-    this.foeWeapon = WEAPONS[foeWeapon] ?? WEAPONS.pulse;
+    this.field = field; // com campo há itens escondidos e munição limitada
+    this.reserve = FIELD.reserve;
+    this.baseKey = this.weaponKey = own(weapon);
+    this.foeWeaponKey = own(foeWeapon);
     this.t = 0;
     this.over = false;
     this.me = { hp: DUEL.hp, deaths: 0, backAt: 0, immuneUntil: 0, shieldUntil: 0, shieldReadyAt: 0 };
@@ -21,6 +24,8 @@ export class DuelRules {
     this.budget = 3; // limita a cadência aceita do adversário, com folga para atraso da rede
   }
 
+  get weapon() { return WEAPONS[this.weaponKey]; }
+  get foeWeapon() { return WEAPONS[this.foeWeaponKey]; }
   get down() { return this.me.backAt > 0; }
   get shielded() { return this.t < this.me.shieldUntil; }
   get reloading() { return this.reloadUntil > 0; }
@@ -37,6 +42,7 @@ export class DuelRules {
       this.me.hp = DUEL.hp;
       this.me.immuneUntil = this.t + DUEL.immunity;
       this.ammo = this.weapon.mag;
+      this.reserve = Math.max(2, this.reserve);
       this.reloadUntil = 0;
       events.push('respawn');
     }
@@ -63,7 +69,9 @@ export class DuelRules {
 
   reload() {
     if (this.over || this.down || this.reloading || this.ammo === this.weapon.mag) return false;
-    this.reloadUntil = this.t + this.weapon.reload;
+    const spare = !this.field || this.reserve > 0;
+    if (this.field && spare) this.reserve--;
+    this.reloadUntil = this.t + this.weapon.reload * (spare ? 1 : FIELD.slow);
     return true;
   }
 
@@ -71,6 +79,17 @@ export class DuelRules {
     if (this.over || this.down || this.t < this.me.shieldReadyAt) return false;
     this.me.shieldUntil = this.t + DUEL.shieldTime;
     this.me.shieldReadyAt = this.me.shieldUntil + DUEL.shieldCooldown;
+    return true;
+  }
+
+  /** Item encontrado no campo. */
+  pick(kind) {
+    if (this.over || this.down) return false;
+    if (kind === 'life') this.me.hp = Math.min(DUEL.hp, this.me.hp + FIELD.life);
+    else if (kind === 'ammo') { this.reserve += FIELD.mags; this.ammo = this.weapon.mag; this.reloadUntil = 0; }
+    else if (kind === 'bolt') { this.weaponKey = 'bolt'; this.ammo = this.weapon.mag; this.reloadUntil = this.nextShot = 0; }
+    else if (kind === 'shield') this.me.shieldReadyAt = this.t;
+    else return false;
     return true;
   }
 
@@ -88,6 +107,7 @@ export class DuelRules {
     this.me.deaths++;
     this.me.backAt = this.t + DUEL.respawn;
     this.me.shieldUntil = 0;
+    this.weaponKey = this.baseKey;
     return { result: 'down', damage, head: !!head };
   }
 
@@ -99,11 +119,12 @@ export class DuelRules {
   }
 
   snapshot() {
-    return { hp: this.me.hp, deaths: this.me.deaths, down: this.down, shield: this.shielded, clock: this.t };
+    return { hp: this.me.hp, deaths: this.me.deaths, down: this.down, shield: this.shielded, clock: this.t, weapon: this.weaponKey };
   }
 
   /** Aplica o estado enviado pelo adversário. */
-  sync({ hp, deaths, down, shield, clock } = {}) {
+  sync({ hp, deaths, down, shield, clock, weapon } = {}) {
+    if (this.field && Object.hasOwn(WEAPONS, weapon)) this.foeWeaponKey = weapon;
     this.foe.hp = num(hp, 0, DUEL.hp);
     this.foe.deaths = Math.max(this.foe.deaths, Math.floor(num(deaths, 0, DUEL.limit)));
     this.foe.down = !!down;

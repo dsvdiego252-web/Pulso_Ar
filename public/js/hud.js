@@ -116,6 +116,25 @@ export function brackets(x, y, bw, bh, locked, tag) {
   ctx.restore();
 }
 
+const ICONS = {
+  life: new Path2D('M-5-15H5V-5H15V5H5V15H-5V5H-15V-5H-5Z'),
+  ammo: new Path2D('M-13-9Q-9-19-5-9V13H-13ZM-3-9Q1-19 5-9V13H-3ZM7-9Q11-19 15-9V13H7Z'),
+  bolt: new Path2D('M4-18-12 3H-2L-4 18 13-5H2Z'),
+  shield: new Path2D('M0-17 14-11V0Q13 11 0 18-13 11-14 0V-11Z'),
+};
+/** Item escondido, flutuando sobre o lugar reconhecido. progress: quanto falta para pegar. */
+export function item(x, y, kind, { name, color }, progress, time) {
+  const bob = Math.sin(time * 3) * 5;
+  ctx.save(); ctx.translate(x, y + bob);
+  ctx.globalAlpha = .5; glow(0, 0, 78, color); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#120c26e6'; ctx.strokeStyle = color; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = color; ctx.fill(ICONS[kind]);
+  if (progress) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, 42, -TAU / 4, -TAU / 4 + TAU * progress); ctx.stroke(); }
+  text(name, 0, 66, '900 15px system-ui', color);
+  ctx.restore();
+}
+
 export function warnDrone(x, y, r) {
   ctx.save(); ctx.strokeStyle = '#ff3a54'; ctx.lineWidth = 3; ctx.shadowColor = '#c8002b'; ctx.shadowBlur = 6;
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();

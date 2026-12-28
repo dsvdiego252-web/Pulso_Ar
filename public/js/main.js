@@ -5,17 +5,19 @@ import { sfx, soundOn, toggleSound, unlock } from './audio.js';
 import { camera, closeCamera, hasMotion, keepAwake, openCamera, startMotion, stopMotion } from './camera.js';
 import { Detector } from './detector.js';
 import { Duel } from './duel.js';
+import { Field } from './field.js';
 import { Lobby } from './lobby.js';
 import { cleanCode } from './net.js';
+import { Scan } from './scan.js';
 import { Solo } from './solo.js';
 import * as hud from './hud.js';
 import * as stage from './stage.js';
 
-const arena = $('arena'), detector = new Detector();
+const arena = $('arena'), detector = new Detector(), field = new Field();
 const view = { w: 1, h: 1, aimX: 0, aimY: 0, held: false };
 let state = 'home', game = null, mode = null, useCamera = false, gyro = false;
 let scoped = false, zoom = 0, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
-let duelEnd = null;
+let duelEnd = null, scan = null;
 const best = () => Number(store.get('pulsoBest', 0)) || 0;
 
 const p = (...parts) => el('p', {}, ...parts), b = text => el('b', { textContent: text });
@@ -28,6 +30,7 @@ function soundUI() {
 function home() {
   token++;
   state = 'home';
+  if (scan) { scan.stop(); scan = null; field.clear(); $('scanner').hidden = true; }
   dropGame(); closeCamera(); stopMotion(); leaveFullscreen();
   $('best').textContent = best();
   $('home').hidden = false; arena.hidden = true; closePopup(); lobby.hide();
@@ -38,6 +41,7 @@ function howTo() {
   popup('Como jogar', [
     p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Acertar a cabeça tira mais vida.'),
     p(b('Vitória'), ` · Vence quem fizer ${DUEL.limit} abates primeiro ou tiver mais abates em ${DUEL.seconds / 60} minutos. Abatido, você volta em ${DUEL.respawn} segundos.`),
+    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, pentes, escudo e uma arma especial aparecem na tela. Mantenha na mira para pegar.'),
     p(b('Em pé ou deitado'), ' · Segure o celular como preferir e vire quando quiser. Se a tela não girar, ligue a rotação automática do aparelho.'),
     p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A mira aproxima e aumenta o alcance.'),
     p(b('Atenção'), ' · A câmera reconhece pessoas, não rostos: qualquer pessoa na mira conta como o adversário. Jogue só os dois na área.'),
@@ -153,11 +157,11 @@ const lobby = new Lobby({
     const failed = await vision;
     if (failed) { console.error(failed); throw new Error('Não foi possível carregar a detecção de jogadores. Verifique a internet e tente de novo.'); }
   },
-  begin() {
+  begin(withField) {
     dropGame(); duelEnd = null;
     enterArena('duel');
-    game = new Duel(view, { room: lobby.room, detector, weapon: lobby.weapon, foe: lobby.foe, onhint: hint });
-    beginCount('Mire no adversário e segure ATIRAR.');
+    game = new Duel(view, { room: lobby.room, detector, weapon: lobby.weapon, foe: lobby.foe, onhint: hint, field: withField ? field : null });
+    beginCount(withField ? 'Procure itens nos lugares escaneados!' : 'Mire no adversário e segure ATIRAR.');
   },
   message(msg) {
     if (mode !== 'duel' || !game) return;
@@ -178,9 +182,37 @@ const lobby = new Lobby({
     if (state === 'home') return;
     home(); popup('Fim do duelo', p(reason), [['Menu inicial', closePopup]]);
   },
-  left() { if (state === 'home') closeCamera(); },
+  left() {
+    if (scan) lobby.hide(); // termina de escanear antes de voltar à sala
+    else if (state === 'home') closeCamera();
+  },
+  scan: startScan,
   home,
-});
+}, field);
+
+// ---------- Escaneamento do campo ----------
+async function startScan() {
+  unlock(); enterFullscreen();
+  const key = ++token;
+  lobby.status('Abrindo a câmera…');
+  try { if (!await openCamera()) return; }
+  catch (e) { if (key === token) { lobby.fieldChanged(); lobby.status(cameraMessage(e), true); } return; }
+  if (key !== token) { closeCamera(); return; }
+  gyro = false; useCamera = true;
+  enterArena('scan');
+  state = 'scan'; $('scanner').hidden = false;
+  scan = new Scan(field, endScan);
+  try { await scan.start(); } catch (e) { console.error(e); cancelScan(); lobby.status('Este navegador não conseguiu escanear o campo.', true); }
+}
+function endScan() {
+  scan?.stop(); scan = null; state = 'home';
+  $('scanner').hidden = arena.hidden = true; $('home').hidden = false;
+  closeCamera();
+  lobby.fieldChanged();
+}
+function cancelScan() { field.clear(); endScan(); }
+$('scanNext').onclick = () => scan?.next().catch(e => { console.error(e); cancelScan(); });
+$('scanCancel').onclick = cancelScan;
 
 function openLobby(code) { unlock(); lobby.show(code); }
 function quitDuel() { lobby.reset(); home(); }
@@ -197,6 +229,7 @@ function finishDuel(final) {
   sfx.end(outcome !== 'lose'); vibrate(outcome === 'win' ? [80, 60, 80, 60, 200] : 300);
   popup({ win: 'Você venceu!', lose: 'Você perdeu', draw: 'Empate' }[outcome], results(`${s.kills} × ${s.deaths}`, [
     ['Seus abates', s.kills], ['Abates de ' + game.foeName, s.deaths], ['Acertos na cabeça', s.heads], ['Precisão', s.accuracy + '%'],
+    ...(s.picks === null ? [] : [['Itens encontrados', s.picks]]),
   ]), [['Revanche', () => { closePopup(); dropGame(); arena.hidden = true; $('home').hidden = false; state = 'home'; lobby.rematch(); }], ['Menu inicial', quitDuel]]);
 }
 
@@ -242,6 +275,7 @@ $('audioBtn').onclick = () => { toggleSound(); soundUI(); };
 addEventListener('contextmenu', e => { if (!arena.hidden) e.preventDefault(); });
 addEventListener('keydown', e => {
   if (arena.hidden) return;
+  if (state === 'scan') { if (e.key === 'Escape') cancelScan(); return; }
   if (e.key === 'Escape') mode === 'duel' ? askQuit() : pauseSolo();
   if (!canAct() || !$('overlay').hidden) return;
   const k = e.key.toLowerCase();

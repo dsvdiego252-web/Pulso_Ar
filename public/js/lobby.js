@@ -1,6 +1,7 @@
 // Sala do duelo: criar, entrar, convidar, escolher arma e ficar pronto.
-import { ROOM, VERSION, WEAPONS } from './config.js';
+import { FIELD, ROOM, VERSION, WEAPONS } from './config.js';
 import { $, el, store } from './dom.js';
+import { FieldShare } from './field.js';
 import { cleanCode, Room } from './net.js';
 
 const FAIL = {
@@ -14,13 +15,17 @@ const cleanName = v => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
 
 /**
  * hooks: { prepare(): Promise abre câmera e detector; begin(): começa a partida;
- *          message(msg); lost(); back(); gone(); left() }
+ *          message(msg); lost(); back(); gone(); left(); scan() escaneia o campo }
  */
 export class Lobby {
-  constructor(hooks) {
+  constructor(hooks, field) {
     this.hooks = hooks;
+    this.field = field;
+    this.sharing = new FieldShare(field, msg => this.room?.send(msg), () => { this.update(); this.tryStart(); });
+    $('scanField').onclick = () => { if (!this.meReady && !this.preparing) { this.scanning = true; this.hello(); hooks.scan(); } };
+    $('dropField').onclick = () => { if (!this.meReady) { field.clear(); this.fieldChanged(); } };
     this.room = null;
-    this.weapon = WEAPONS[store.get('pulsoWeapon')] ? store.get('pulsoWeapon') : 'pulse';
+    this.weapon = WEAPONS[store.get('pulsoWeapon')] && !WEAPONS[store.get('pulsoWeapon')].item ? store.get('pulsoWeapon') : 'pulse';
     $('name').value = cleanName(store.get('pulsoName', ''));
     $('name').onchange = () => { $('name').value = cleanName($('name').value); store.set('pulsoName', $('name').value); };
     $('create').onclick = () => this.open();
@@ -34,7 +39,7 @@ export class Lobby {
     $('share').onclick = () => this.share();
     $('ready').onclick = () => this.getReady();
     $('lobbyBack').onclick = () => this.leave();
-    $('weapons').replaceChildren(...Object.entries(WEAPONS).map(([key, w]) => el('button', {
+    $('weapons').replaceChildren(...Object.entries(WEAPONS).filter(([, w]) => !w.item).map(([key, w]) => el('button', {
       onclick: () => this.pick(key), id: 'w-' + key, className: 'weapon',
     }, el('b', { textContent: w.name }), el('span', { textContent: w.info }))));
     this.pick(this.weapon);
@@ -54,7 +59,7 @@ export class Lobby {
     if (this.meReady) return;
     this.weapon = key;
     store.set('pulsoWeapon', key);
-    for (const k of Object.keys(WEAPONS)) $('w-' + k).setAttribute('aria-pressed', String(k === key));
+    for (const k of Object.keys(WEAPONS)) $('w-' + k)?.setAttribute('aria-pressed', String(k === key));
   }
 
   open(code) {
@@ -68,10 +73,14 @@ export class Lobby {
       this.showInvite();
       this.status('Convide o adversário: ele aponta a câmera para o QR ou digita o código.');
     });
-    room.addEventListener('join', () => { $('invite').hidden = true; this.hello(); });
+    room.addEventListener('join', () => { $('invite').hidden = true; this.hello(); if (room.host) this.sharing.offer(); });
     room.addEventListener('message', e => this.receive(e.detail));
     room.addEventListener('lost', () => { if (this.playing) this.hooks.lost(); else this.status('Conexão instável. Tentando voltar…', true); });
-    room.addEventListener('back', () => { this.hello(); if (this.playing) this.hooks.back(); else this.update(); });
+    room.addEventListener('back', () => {
+      this.hello();
+      if (this.playing) this.hooks.back();
+      else { if (room.host) this.sharing.offer(); this.update(); }
+    });
     room.addEventListener('gone', () => this.end('O adversário saiu da sala.'));
     room.addEventListener('fail', e => this.end((FAIL[e.detail] ?? FAIL.network) + (['room', 'network'].includes(e.detail) ? ` (${room.diagnosis()})` : '')));
     room.start();
@@ -100,16 +109,27 @@ export class Lobby {
     } catch (e) { if (e.name !== 'AbortError') this.status('Não deu para compartilhar. Passe o código da sala.', true); }
   }
 
-  hello() { this.room.send({ t: 'hello', name: this.name, weapon: this.weapon, ready: this.meReady, v: VERSION }); }
+  hello() { this.room?.send({ t: 'hello', name: this.name, weapon: this.weapon, ready: this.meReady, scanning: this.scanning, v: VERSION }); }
+
+  /** Terminou (ou desistiu) de escanear, ou retirou o campo. */
+  fieldChanged() {
+    this.scanning = false;
+    this.show();
+    if (this.room) { this.hello(); this.sharing.offer(); this.update(); }
+    else this.status(this.field.ready ? 'O adversário saiu, mas o campo ficou salvo. Crie outra sala para usá-lo.' : '');
+  }
 
   receive(msg) {
     if (msg.t === 'hello') {
       const first = !this.foe;
-      this.foe = { name: cleanName(msg.name) || 'Rival', weapon: WEAPONS[msg.weapon] ? msg.weapon : 'pulse', ready: !!msg.ready };
+      this.foe = { name: cleanName(msg.name) || 'Rival', weapon: Object.hasOwn(WEAPONS, msg.weapon) && !WEAPONS[msg.weapon].item ? msg.weapon : 'pulse', ready: !!msg.ready, scanning: !!msg.scanning };
       if (first) this.hello();
       this.update(); this.tryStart();
     } else if (msg.t === 'start') {
-      if (!this.room.host && !this.playing && this.meReady && this.foe) this.launch();
+      if (!this.room.host && !this.playing && this.meReady && this.foe) this.launch(!!msg.field && msg.field === this.field.stamp);
+    } else if (String(msg.t).startsWith('field')) {
+      // Só o anfitrião define o campo.
+      if (this.room.host === ['fieldget', 'fieldok'].includes(msg.t)) this.sharing.receive(msg);
     } else this.hooks.message(msg);
   }
 
@@ -134,21 +154,32 @@ export class Lobby {
   }
 
   update() {
-    const foe = this.foe;
+    const foe = this.foe, { field, sharing } = this, host = this.room?.host, part = sharing.progress;
+    $('fieldBox').hidden = !this.room || !(host || field.ready || part !== null);
+    $('fieldText').textContent = part !== null ? `Recebendo o campo… ${Math.round(part * 100)}%`
+      : !field.ready ? 'Sem itens escondidos'
+        : host && foe && !sharing.settled ? `Enviando ${field.count} lugares ao adversário…`
+          : `Campo pronto: ${field.count} lugares com itens`;
+    $('scanField').hidden = !host; $('scanField').textContent = field.ready ? 'Refazer' : 'Escanear campo';
+    $('dropField').hidden = !host || !field.ready;
+    $('scanField').disabled = $('dropField').disabled = !!(this.meReady || this.preparing);
     $('match').hidden = !foe;
     if (!foe) return;
-    $('foeInfo').textContent = foe.ready ? `${foe.name} está pronto` : `${foe.name} está escolhendo`;
+    $('foeInfo').textContent = foe.scanning ? `${foe.name} está escaneando o campo` : foe.ready ? `${foe.name} está pronto` : `${foe.name} está escolhendo`;
     $('foeInfo').classList.toggle('ok', foe.ready);
     $('ready').disabled = !!(this.meReady || this.preparing);
     $('ready').textContent = this.preparing ? 'Preparando…' : this.meReady ? 'Esperando o adversário…' : 'Estou pronto';
     for (const b of $('weapons').children) b.disabled = !!this.meReady;
-    if (!this.preparing) this.status(this.meReady ? 'Fiquem frente a frente, a alguns metros.' : 'Escolha sua arma e toque em “Estou pronto”.');
+    if (!this.preparing) this.status(this.meReady && host && !sharing.settled ? 'Enviando o campo ao adversário…' : this.meReady ? 'Fiquem frente a frente, a alguns metros.' : 'Escolha sua arma e toque em “Estou pronto”.');
   }
 
   tryStart() {
-    if (this.room.host && !this.playing && this.meReady && this.foe?.ready) { this.room.send({ t: 'start' }); this.launch(); }
+    if (this.room?.host && !this.playing && !this.scanning && this.meReady && this.foe?.ready && this.sharing.settled) {
+      this.room.send({ t: 'start', field: this.field.ready ? this.field.stamp : 0 });
+      this.launch(this.field.ready);
+    }
   }
-  launch() { this.playing = true; this.hide(); this.hooks.begin(); }
+  launch(withField) { this.playing = true; this.hide(); this.hooks.begin(withField); }
 
   /** Fim de partida: volta à sala com a mesma conexão. */
   rematch() {
@@ -166,6 +197,8 @@ export class Lobby {
   }
   reset() {
     this.room?.close(true);
+    this.sharing.reset();
+    this.scanning = false;
     this.room = this.foe = null;
     this.playing = this.meReady = this.preparing = false;
   }
