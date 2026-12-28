@@ -36,7 +36,7 @@ h2{font-size:clamp(28px,5vw,36px);letter-spacing:-1px;line-height:1.12;margin:15
 video{object-fit:cover}
 #fx,#fire{touch-action:none}
 #hud{top:max(16px,env(safe-area-inset-top));pointer-events:none}
-#hud button{pointer-events:auto;margin-left:auto}
+#hud button{pointer-events:auto}#hud #turn{margin-left:auto}
 .chip,#timer{height:44px;border-radius:16px;gap:8px;font:bold 11px system-ui;letter-spacing:1px;padding:0 13px}
 #timer{position:absolute;left:50%;transform:translateX(-50%);font-size:20px}
 .chip b{font-size:18px;letter-spacing:0}
@@ -174,7 +174,7 @@ button:disabled{opacity:.55;cursor:default}
 #arena.landscape{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right))}
 #arena.landscape #hud{left:var(--l);right:var(--r);top:12px}
 #arena.landscape #vitals{top:15px;left:calc(var(--l) + 126px)}
-#arena.landscape #foeBox{top:15px;right:calc(var(--r) + 54px)}
+#arena.landscape #foeBox{top:15px;right:calc(var(--r) + 106px)}
 #arena.landscape #controls{left:max(26px,env(safe-area-inset-left));right:max(26px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom))}
 #arena.landscape #align{left:calc(max(26px,env(safe-area-inset-left)) + 84px);bottom:30px}
 #arena.landscape #hint{top:66px;bottom:auto;max-width:60%}
@@ -191,11 +191,11 @@ h2{font-size:25px;margin:6px 0}
 }
 
 /* ---------- Campo de batalha ---------- */
-#fieldBox{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px;padding:12px 14px;border:1px solid #ffffff2e;border-radius:13px;background:#0c0a1e99}
-#fieldBox div{flex:1 1 150px;line-height:1.3}
-#fieldBox b{display:block;font-size:14px}
-#fieldText{font-size:13px;color:#cfc8ee}
-#fieldBox button{font-size:14px;min-height:44px}
+#lobby .panel{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px;padding:12px 14px;border:1px solid #ffffff2e;border-radius:13px;background:#0c0a1e99}
+#lobby .panel div{flex:1 1 150px;line-height:1.3}
+#lobby .panel b{display:block;font-size:14px}
+#lobby .panel span{font-size:13px;color:#cfc8ee}
+#lobby .panel button{font-size:14px;min-height:44px}
 #controls #reload{position:relative}
 #reserve{position:absolute;top:100%;margin-top:2px;white-space:nowrap;font:800 11px system-ui;letter-spacing:0;text-shadow:0 1px 4px #000}
 #reserve.none{color:#ff9aa9}
@@ -210,8 +210,8 @@ h2{font-size:25px;margin:6px 0}
 #scanHelp{display:block;color:#cfc8ee;margin:2px 0 10px}
 #arena.scan.landscape #scanFrame{inset:18% 22% 40%}
 #arena.scan.landscape #scanTip{min-height:1.5em}
-#fieldBox div{flex-basis:100%}
-#fieldBox button{flex:1}
+#lobby .panel div{flex-basis:100%}
+#lobby .panel button{flex:1}
 #reload:has(#reserve:not([hidden])){margin-bottom:12px}
 #home #install{background:none;border-color:transparent;backdrop-filter:none;min-height:44px;font-size:15px;color:var(--lime);gap:8px}
 #install svg{width:19px;height:19px}
@@ -219,3 +219,14 @@ h2{font-size:25px;margin:6px 0}
 @media(max-height:540px) and (orientation:landscape){#home #install{min-height:34px;padding:2px}}
 .weapon img{width:100%;max-width:130px;height:58px;object-fit:contain;pointer-events:none}
 @media(max-height:500px) and (orientation:landscape){#weapons{grid-template-columns:repeat(4,1fr)}}
+
+/* ---------- Troca de arma, escudos achados e escaneamento do adversário ---------- */
+#match .panel{margin-top:0}
+#swap{width:62px;height:62px;min-height:62px;background:#100d24ce;border:1px solid #ffffff96;color:#fff}
+#controls #swap{font-size:9px;letter-spacing:.2px;gap:0}
+#swapImg{width:46px;height:26px;object-fit:contain}
+#swap.call{border-color:var(--lime);background:#2c3a1c;animation:call .7s ease-in-out infinite alternate}
+@keyframes call{to{transform:scale(1.12)}}
+#shield.none{opacity:.55}
+#scanFrame.good{border:3px solid var(--lime)}
+@media(max-height:500px) and (orientation:landscape){#arena.landscape .stack{gap:10px}#arena.landscape #swap,#arena.landscape #shield{width:56px;height:56px;min-height:56px}}

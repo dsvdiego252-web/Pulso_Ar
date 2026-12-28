@@ -30,6 +30,8 @@ const url = `http://localhost:${PORT}/?sinal=localhost:${SIGNAL}` + (process.env
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${film}`, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 async function player(name) {
   const page = await (await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] })).newPage();
+  // ARMAS=1: só armas escondidas, para testar a troca.
+  if (process.env.ARMAS) await page.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('life: 3, ammo: 4, shield: 3, ', '') }); });
   if (process.env.VIA === 'rele') await page.addInitScript(() => { delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; });
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('INFO:')) errors.push(`${name}: ${m.text()}`); });
@@ -56,20 +58,36 @@ try {
   await ana.click('#scanNext');
   await beto.waitForFunction(() => /Campo pronto/.test(document.getElementById('fieldText').textContent), null, { timeout: 20000 });
   await shot(ana, '3-sala'); step('campo chegou ao outro aparelho');
+  await Promise.all([ana.click('#skipPerson'), beto.click('#skipPerson')]);
   await Promise.all([ana.click('#ready'), beto.click('#ready')]);
   await Promise.all([ana, beto].map(p => p.waitForSelector('#arena.duel:not([hidden])', { timeout: 60000 })));
   step('partida');
   // Os dois encontram itens. Pente gasto de propósito: a reserva aparece na tela.
-  for (const p of [ana, beto]) assert.equal(await p.textContent('#reserve'), '+3 pentes');
+  for (const p of [ana, beto]) assert.equal(await p.textContent('#reserve'), '+2 pentes');
   const found = new Map();
   for (let i = 0; i < 300 && found.size < 2; i++) {
     for (const p of [ana, beto]) {
       const text = await p.textContent('#hint');
-      if (!found.has(p) && /vida!|pentes!|Eclipse|Supernova|recarregado/.test(text)) { found.set(p, text); await shot(p, '4-item-' + (p === ana ? 'anfitriao' : 'convidado')); step((p === ana ? 'Ana: ' : 'Beto: ') + text); }
+      if (!found.has(p) && /vida!|pentes!|pente de|escudo!|Você pegou/.test(text)) { found.set(p, text); await shot(p, '4-item-' + (p === ana ? 'anfitriao' : 'convidado')); step((p === ana ? 'Ana: ' : 'Beto: ') + text); }
     }
     await ana.waitForTimeout(150);
   }
   assert.equal(found.size, 2, 'os dois deveriam achar itens');
+  // Troca de arma: pega uma e volta para a primeira.
+  assert.ok(await ana.locator('#swap').isVisible());
+  assert.ok(!process.env.ARMAS || await ana.locator('#swap').isEnabled());
+  if (await ana.locator('#swap').isEnabled()) {
+    const src = () => ana.getAttribute('#swapImg', 'src'), before = await src();
+    await ana.click('#swap');
+    await ana.waitForFunction(old => document.getElementById('swapImg').getAttribute('src') !== old, before, { timeout: 5000 });
+    step('trocou de arma');
+  }
+  await shot(ana, '5-troca');
+  const size = ana.viewportSize();
+  await ana.evaluate(() => document.fullscreenElement && document.exitFullscreen()); await ana.waitForTimeout(400);
+  await ana.setViewportSize({ width: size.height, height: size.width }); await ana.waitForTimeout(900);
+  await shot(ana, '5-troca-deitado');
+  await ana.setViewportSize(size); await ana.waitForTimeout(400);
   await ana.click('#pause'); await ana.getByText('Sair da partida').click();
   await beto.waitForFunction(() => document.getElementById('heading').textContent === 'Fim do duelo');
   assert.deepEqual(errors, []);

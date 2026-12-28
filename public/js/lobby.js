@@ -15,14 +15,16 @@ const cleanName = v => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 12);
 
 /**
  * hooks: { prepare(): Promise abre câmera e detector; begin(): começa a partida;
- *          message(msg); lost(); back(); gone(); left(); scan() escaneia o campo }
+ *          message(msg); lost(); back(); gone(); left(); scan() escaneia o campo; scanPerson() o adversário }
  */
 export class Lobby {
   constructor(hooks, field) {
     this.hooks = hooks;
     this.field = field;
     this.sharing = new FieldShare(field, msg => this.room?.send(msg), () => { this.update(); this.tryStart(); });
-    $('scanField').onclick = () => { if (!this.meReady && !this.preparing) { this.scanning = true; this.hello(); hooks.scan(); } };
+    $('scanField').onclick = () => { if (!this.meReady && !this.preparing && !this.scanning) { this.scanning = 'field'; this.hello(); hooks.scan(); } };
+    $('scanPerson').onclick = () => this.startPerson();
+    $('skipPerson').onclick = () => { this.profile = []; this.update(); };
     $('dropField').onclick = () => { if (!this.meReady) { field.clear(); this.fieldChanged(); } };
     this.room = null;
     this.weapon = WEAPONS[store.get('pulsoWeapon')] && !WEAPONS[store.get('pulsoWeapon')].item ? store.get('pulsoWeapon') : BASIC;
@@ -111,6 +113,18 @@ export class Lobby {
 
   hello() { this.room?.send({ t: 'hello', name: this.name, weapon: this.weapon, ready: this.meReady, scanning: this.scanning, v: VERSION }); }
 
+  startPerson() {
+    if (this.meReady || this.preparing || this.scanning || !this.foe) return;
+    this.scanning = 'person'; this.hello(); this.hooks.scanPerson();
+  }
+  /** views: aparências do adversário, ou null se cancelou. */
+  personDone(views) {
+    this.scanning = false;
+    if (views && this.room) this.profile = views;
+    this.show(); this.hello();
+    if (this.room) this.update(); else this.status('O adversário saiu da sala.', true);
+  }
+
   /** Terminou (ou desistiu) de escanear, ou retirou o campo. */
   fieldChanged() {
     this.scanning = false;
@@ -122,7 +136,7 @@ export class Lobby {
   receive(msg) {
     if (msg.t === 'hello') {
       const first = !this.foe;
-      this.foe = { name: cleanName(msg.name) || 'Rival', weapon: Object.hasOwn(WEAPONS, msg.weapon) && !WEAPONS[msg.weapon].item ? msg.weapon : BASIC, ready: !!msg.ready, scanning: !!msg.scanning };
+      this.foe = { name: cleanName(msg.name) || 'Rival', weapon: Object.hasOwn(WEAPONS, msg.weapon) && !WEAPONS[msg.weapon].item ? msg.weapon : BASIC, ready: !!msg.ready, scanning: ['field', 'person'].includes(msg.scanning) ? msg.scanning : null };
       if (first) this.hello();
       this.update(); this.tryStart();
     } else if (msg.t === 'start') {
@@ -135,6 +149,8 @@ export class Lobby {
 
   async getReady() {
     if (this.meReady || this.preparing || !this.foe) return;
+    if (this.scanning) return;
+    if (!this.profile) { this.startPerson(); return; }
     this.preparing = true;
     const room = this.room;
     this.update();
@@ -165,8 +181,13 @@ export class Lobby {
     $('scanField').disabled = $('dropField').disabled = !!(this.meReady || this.preparing);
     $('match').hidden = !foe;
     if (!foe) return;
-    $('foeInfo').textContent = foe.scanning ? `${foe.name} está escaneando o campo` : foe.ready ? `${foe.name} está pronto` : `${foe.name} está escolhendo`;
+    $('foeInfo').textContent = foe.scanning === 'person' ? `${foe.name} está escaneando você. Fique parado!` : foe.scanning ? `${foe.name} está escaneando o campo` : foe.ready ? `${foe.name} está pronto` : `${foe.name} está escolhendo`;
     $('foeInfo').classList.toggle('ok', foe.ready);
+    const known = !!this.profile?.length;
+    $('personText').textContent = known ? 'Escaneado: só ele conta como alvo' : this.profile ? 'Sem escanear: qualquer pessoa na mira conta' : 'Escaneie para só ele levar dano';
+    $('scanPerson').textContent = known ? 'Refazer' : 'Escanear adversário';
+    $('skipPerson').hidden = !!this.profile;
+    $('scanPerson').disabled = $('skipPerson').disabled = !!(this.meReady || this.preparing);
     $('ready').disabled = !!(this.meReady || this.preparing);
     $('ready').textContent = this.preparing ? 'Preparando…' : this.meReady ? 'Esperando o adversário…' : 'Estou pronto';
     for (const b of $('weapons').children) b.disabled = !!this.meReady;
@@ -199,7 +220,7 @@ export class Lobby {
     this.room?.close(true);
     this.sharing.reset();
     this.scanning = false;
-    this.room = this.foe = null;
+    this.room = this.foe = this.profile = null;
     this.playing = this.meReady = this.preparing = false;
   }
   leave() {

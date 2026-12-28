@@ -21,6 +21,7 @@
 <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
 <symbol id="versus" viewBox="0 0 24 24"><path d="m3 3 11 11m7-11L10 14M5 13l6 6m8-6-6 6M4 20l3-3m13 3-3-3"/></symbol>
 <symbol id="guard" viewBox="0 0 24 24"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/></symbol>
+<symbol id="rotate" viewBox="0 0 24 24"><rect x="3" y="3" width="9" height="14" rx="2"/><path d="M16 8h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9M16 4l-3 0 0 0M18 2l-3 2.5L18 7"/></symbol>
 <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></symbol>
 <symbol id="clip" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></symbol>
 </defs></svg>
@@ -53,9 +54,11 @@
 </div>
 <div id="waiting" hidden>
 <div id="invite" hidden><canvas id="qr" role="img" aria-label="QR do convite"></canvas><div><small>CÓDIGO DA SALA</small><b id="roomCode"></b><button id="share">Enviar convite</button></div></div>
-<div id="match" hidden><div id="foeInfo"></div><div id="weapons" role="group" aria-label="Arma"></div><button class="primary" id="ready">Estou pronto</button></div>
+<div id="match" hidden><div id="foeInfo"></div><div id="weapons" role="group" aria-label="Arma"></div>
+<div class="panel"><div><b>Adversário</b><span id="personText"></span></div><button id="scanPerson">Escanear adversário</button><button id="skipPerson">Jogar sem</button></div>
+<button class="primary" id="ready">Estou pronto</button></div>
 </div>
-<div id="fieldBox" hidden><div><b>Campo de batalha</b><span id="fieldText"></span></div><button id="scanField">Escanear campo</button><button id="dropField" hidden>Retirar</button></div>
+<div id="fieldBox" class="panel" hidden><div><b>Campo de batalha</b><span id="fieldText"></span></div><button id="scanField">Escanear campo</button><button id="dropField" hidden>Retirar</button></div>
 <p id="status" role="status"></p>
 <button id="lobbyBack">Voltar</button>
 </section></div>
@@ -63,6 +66,7 @@
 <video muted playsinline autoplay></video><canvas id="sky"></canvas><canvas id="stage"></canvas><canvas id="fx"></canvas>
 <div id="hud"><div class="chip solo-only">PONTOS <b id="score">0</b></div>
 <div class="chip duel-only" id="scoreline"><b id="myKills">0</b><span>×</span><b id="foeKills">0</b></div><b id="timer">1:00</b>
+<button class="round" id="turn" aria-label="Girar a tela"><svg><use href="#rotate"/></svg></button>
 <button class="round" id="pause" aria-label="Pausar ou sair"><svg><use href="#halt"/></svg></button></div>
 <div id="vitals"><svg viewBox="0 0 24 24"><path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6Z" fill="currentColor" stroke="none"/></svg><span id="hp">100</span><div class="track"><div id="health"></div></div></div>
 <div id="foeBox" class="duel-only"><span id="foeName"></span><div class="track"><div id="foeHealth"></div></div></div>
@@ -72,7 +76,8 @@
 <div id="scanner" hidden><div id="scanTop"><b id="scanCount">0</b><span id="scanLabel"></span></div><i id="scanFrame"></i>
 <div id="scanBottom"><p id="scanTip" role="status"></p><small id="scanHelp"></small><div class="row"><button class="primary" id="scanNext">Conferir</button><button id="scanCancel">Cancelar</button></div></div></div>
 <div id="controls">
-<div class="stack"><button id="shield" class="duel-only"><svg><use href="#guard"/></svg><span id="shieldText">ESCUDO</span></button>
+<div class="stack"><button id="swap" class="duel-only" aria-label="Trocar de arma" hidden><img id="swapImg" alt=""><span>TROCAR</span></button>
+<button id="shield" class="duel-only"><svg><use href="#guard"/></svg><span id="shieldText">ESCUDO</span></button>
 <button id="scope" aria-pressed="false"><svg><use href="#target"/></svg><span id="scopeText">MIRA</span></button></div>
 <div class="stack"><button id="reload" class="duel-only" aria-label="Recarregar"><svg><use href="#clip"/></svg><b id="ammo">0</b><small id="reserve" hidden></small></button>
 <button id="fire" aria-label="Atirar"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-13h-7Z" fill="currentColor"/></svg><span>ATIRAR</span></button></div></div>

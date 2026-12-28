@@ -1,9 +1,21 @@
 // Detecção de pessoas fora da linha principal, para a tela não engasgar.
 import './local-only.js';
 import { FilesetResolver, ObjectDetector } from '../vendor/mediapipe-1.5.0/vision_bundle.js';
+import { describe } from './appearance.js';
 import { DETECTOR } from './config.js';
 
-let detector;
+let detector, ctx;
+/** Resumo das cores de cada pessoa, tirado da mesma imagem analisada. */
+function looks(bitmap, boxes) {
+  const size = bitmap.width;
+  ctx ??= new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bitmap, 0, 0);
+  const { data } = ctx.getImageData(0, 0, size, size);
+  let light = 0, n = 0;
+  for (let i = 0; i < data.length; i += 404) { light += data[i] + data[i + 1] + data[i + 2]; n += 3; }
+  for (const b of boxes) b.look = describe(data, size, size, { x: b.x * size, y: b.y * size, w: b.w * size, h: b.h * size }, light / n);
+}
+
 onmessage = async ({ data }) => {
   if (data.init) {
     try {
@@ -23,6 +35,7 @@ onmessage = async ({ data }) => {
     boxes = detector.detect(bitmap).detections.map(({ boundingBox: b, categories }) => ({
       x: b.originX / size, y: b.originY / size, w: b.width / size, h: b.height / size, score: categories[0].score,
     }));
+    if (boxes.length) looks(bitmap, boxes);
   } catch (e) { postMessage({ warn: String(e?.message ?? e) }); }
   bitmap.close();
   postMessage({ boxes, at, crop });

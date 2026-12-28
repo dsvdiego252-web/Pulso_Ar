@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { describe, similarity } from '../../public/js/appearance.js';
+import { Identity } from '../../public/js/identity.js';
+
+const W = 100, H = 200, box = { x: 20, y: 10, w: 60, h: 180 };
+/** Boneco com camisa e calça de cores dadas, sob luz e ruído. */
+function person(shirt, trousers, light = 1, seed = 1) {
+  let n = seed * 7919;
+  const rand = () => (n = n * 16807 % 2147483647) / 2147483647, data = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = (y - box.y) / box.h, c = p < .16 ? [120, 85, 70] : p < .5 ? shirt : trousers;
+    for (let k = 0; k < 3; k++) data[(y * W + x) * 4 + k] = (c[k] + rand() * 24 - 12) * light;
+  }
+  return describe(data, W, H, box, 110 * light);
+}
+const RED = [180, 40, 40], BLUE = [40, 60, 160], BLACK = [28, 28, 32], WHITE = [215, 215, 210];
+const at = (x, look) => ({ x, y: .2, w: .2, h: .6, look });
+const profile = [1, 2, 3, 4].map(s => person(RED, BLACK, 1, s));
+
+test('a mesma roupa com outra luz é parecida; outra roupa não', () => {
+  assert.ok(similarity(profile[0], person(RED, BLACK, .6, 9)) > .85);
+  for (const other of [person(BLUE, BLACK), person(WHITE, BLACK), person(BLACK, BLUE)]) assert.ok(similarity(profile[0], other) < .7);
+});
+
+test('só o adversário escaneado vale, mesmo com outra pessoa na mira', () => {
+  const id = new Identity(profile);
+  const [foe, other] = id.judge([at(.1, person(RED, BLACK, .8, 7)), at(.5, person(BLUE, BLACK, .8, 8))]);
+  assert.deepEqual([foe.foe, other.foe], [true, false]);
+  const [alone] = new Identity(profile).judge([at(.4, person(WHITE, BLACK))]);
+  assert.equal(alone.foe, false);
+});
+
+test('dois parecidos: vale um só; um quadro ruim não derruba o alvo', () => {
+  const id = new Identity(profile);
+  assert.equal(id.judge([at(.1, person(RED, BLACK, 1, 5)), at(.6, person(RED, BLACK, 1, 6))]).filter(b => b.foe).length, 1);
+  const one = new Identity(profile);
+  for (let i = 0; i < 4; i++) one.judge([at(.4, person(RED, BLACK, 1, i + 5))]);
+  assert.equal(one.judge([at(.41, person(RED, [70, 60, 60], .9, 3))])[0].foe, true);
+});
+
+test('sem escaneamento qualquer pessoa vale', () => {
+  assert.equal(new Identity([]).judge([at(.4)])[0].foe, true);
+  assert.equal(new Identity(null).judge([at(.4)])[0].foe, true);
+});

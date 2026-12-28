@@ -1,5 +1,6 @@
 // Modo duelo: liga as regras à câmera, à detecção de pessoas, à rede e à tela.
-import { DETECTOR, FIELD } from './config.js';
+import { DETECTOR, FIELD, WEAPONS } from './config.js';
+import { Identity } from './identity.js';
 import { cleanItems, ItemKeeper, ITEMS } from './items.js';
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
@@ -11,9 +12,10 @@ import * as hud from './hud.js';
 import * as stage from './stage.js';
 
 export class Duel {
-  constructor(view, { room, detector, weapon, foe, onhint, field = null }) {
+  constructor(view, { room, detector, weapon, foe, onhint, field = null, profile = null }) {
     Object.assign(this, { view, room, detector, onhint, field, foeName: foe.name });
     this.rules = new DuelRules({ host: room.host, weapon, foeWeapon: foe.weapon, field: !!field });
+    this.identity = new Identity(profile);
     this.keeper = field && room.host ? new ItemKeeper(field.count) : null;
     this.items = []; this.seen = null; this.lastLook = 0; this.lastList = -10;
     this.asked = -10; this.given = new Map(); this.taken = new Set();
@@ -23,7 +25,7 @@ export class Duel {
     this.damageAt = -5; this.damage = 0; this.lastShot = -10; this.lastReport = 0;
     this.pressed = false;    // armas sem rajada disparam uma vez por toque
     stage.setWeapon(this.shownWeapon = weapon);
-    $('reserve').hidden = !field;
+    $('reserve').hidden = $('swap').hidden = !field;
     stage.look(0, 0, 1);
     hud.clearEffects();
     detector.reset();
@@ -36,7 +38,9 @@ export class Duel {
   get zoomLevel() { return this.rules.weapon.zoom; }
   get left() { return this.rules.left; }
 
-  aim() { return this.detector.fresh ? aimAt(this.detector.boxes, this.rules.weapon.tolerance, this.detector.crop) : null; }
+  /** Só o adversário escaneado conta como alvo. */
+  target() { return aimAt(this.detector.boxes.filter(b => b.foe), this.rules.weapon.tolerance, this.detector.crop); }
+  aim() { return this.detector.fresh ? this.target() : null; }
 
   press() { this.pressed = true; this.fire(); }
 
@@ -46,7 +50,7 @@ export class Duel {
     const result = this.rules.shoot();
     if (!result) return;
     this.pressed = false;
-    if (result === 'empty') { sfx.empty(); this.reload(); return; }
+    if (result === 'empty') { sfx.empty(); if (!this.reload()) this.warnDry(); return; }
     const { w, h } = this.view, { spread, item } = this.rules.weapon;
     this.lastShot = this.rules.t;
     sfx.shot(this.weaponKey);
@@ -61,19 +65,30 @@ export class Duel {
 
   /** Nova imagem analisada: confere tiros que ainda não tinham alvo. */
   review() {
+    this.identity.judge(this.detector.boxes);
     const now = performance.now(), at = this.detector.at;
     const waiting = this.pending;
     this.pending = waiting.filter(shot => at < shot && now - shot < DETECTOR.grace + this.detector.ms);
     const ripe = waiting.filter(shot => at >= shot && at - shot < DETECTOR.grace);
     if (!ripe.length) return;
-    const target = aimAt(this.detector.boxes, this.rules.weapon.tolerance, this.detector.crop);
+    const target = this.target();
     if (target) for (const _ of ripe) this.claim(target);
   }
 
-  claim({ head, near }) { this.room.send({ t: 'hit', head, near }); }
+  claim({ head, near }) { this.room.send({ t: 'hit', head, near, w: this.weaponKey }); }
 
-  reload() { if (!this.frozen && this.rules.reload()) { sfx.reload(); this.show(); } }
-  shield() { if (!this.frozen && this.rules.shield()) { sfx.guard(); this.report(); this.show(); } }
+  reload() {
+    if (this.frozen || !this.rules.reload()) return false;
+    sfx.reload(); this.show();
+    return true;
+  }
+  swap() { if (!this.frozen && this.rules.swap()) { sfx.reload(); this.pressed = false; this.report(); this.show(); } }
+  warnDry() {
+    if (!this.rules.dry) return;
+    const other = Object.entries(this.rules.bag).some(([k, b]) => k !== this.weaponKey && b.ammo + b.reserve > 0);
+    this.onhint(other ? 'Sem munição! Troque de arma.' : 'Sem munição! Procure munição ou outra arma.', 2.5);
+  }
+  shield() { if (!this.frozen && this.rules.shield()) { sfx.guard(); this.report(); this.show(); } else if (this.field && !this.rules.shields && !this.rules.shielded) this.onhint('Sem escudo. Procure outro no campo.', 2); }
 
   /** Mensagens do adversário durante a partida. */
   receive(msg) {
@@ -122,10 +137,11 @@ export class Duel {
     this.taken.add(id);
     this.items = this.items.filter(i => i.id !== id);
     this.seen = null;
+    const had = !!this.rules.bag[kind];
     if (!this.rules.pick(kind)) return;
     this.picks++;
     const { w, h } = this.view, { got, color } = ITEMS[kind];
-    hud.burst(w / 2, h / 2, color, 30); this.onhint(got, 2.2); sfx.pick(); vibrate([40, 40, 90]);
+    hud.burst(w / 2, h / 2, color, 30); this.onhint(had ? `+1 pente de ${WEAPONS[kind].name}!` : got, 2.2); sfx.pick(); vibrate([40, 40, 90]);
     this.report(); this.show();
   }
 
@@ -175,6 +191,9 @@ export class Duel {
     $('ammo').textContent = r.reloading ? '…' : r.ammo;
     $('reserve').textContent = r.reserve ? `+${r.reserve} pente${r.reserve > 1 ? 's' : ''}` : 'sem pentes';
     $('reserve').classList.toggle('none', !r.reserve);
+    if (this.field && this.shownNext !== r.nextWeapon) $('swapImg').src = `img/weapons/${this.shownNext = r.nextWeapon}.webp`;
+    $('swap').disabled = r.nextWeapon === r.weaponKey;
+    $('swap').classList.toggle('call', r.dry && !$('swap').disabled);
     $('reload').classList.toggle('low', !r.reloading && r.ammo <= r.weapon.mag * .2);
     $('reload').classList.toggle('busy', r.reloading);
   }
@@ -197,7 +216,7 @@ export class Duel {
       const side = Math.min(vw, vh) * this.detector.crop * Math.max(w / vw, h / vh) * mag;
       const toX = v => w / 2 + (v - .5) * side, toY = v => h / 2 + (v - .5) * side;
       for (const b of this.detector.boxes) {
-        hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, target?.head ? 'CABEÇA' : 'NA MIRA');
+        hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, target?.head ? 'CABEÇA' : 'NA MIRA', !b.foe);
       }
     }
     if (this.field) this.frameItems(dt, mag);
@@ -210,9 +229,10 @@ export class Duel {
 
     $('downed').hidden = !r.down;
     if (r.down) $('backIn').textContent = Math.ceil(r.me.backAt - r.t);
-    const wait = Math.ceil(r.me.shieldReadyAt - r.t);
+    const wait = this.field ? 0 : Math.ceil(r.me.shieldReadyAt - r.t);
     $('shield').disabled = r.down || wait > 0;
-    $('shieldText').textContent = r.shielded ? 'ATIVO' : wait > 0 ? wait + 's' : 'ESCUDO';
+    $('shield').classList.toggle('none', !!this.field && !r.shields && !r.shielded);
+    $('shieldText').textContent = r.shielded ? 'ATIVO' : wait > 0 ? wait + 's' : this.field ? '×' + r.shields : 'ESCUDO';
     return events.includes('end') ? 'end' : null;
   }
 

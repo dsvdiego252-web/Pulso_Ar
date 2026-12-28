@@ -104,9 +104,9 @@ export function shieldGlow(time) {
 }
 
 /** Cantoneiras em volta de uma pessoa detectada. */
-export function brackets(x, y, bw, bh, locked, tag) {
+export function brackets(x, y, bw, bh, locked, tag, other = false) {
   const s = clamp(Math.min(bw, bh) * .22, 8, 26);
-  ctx.save(); ctx.strokeStyle = locked ? '#ff3a54' : '#ffffffa8'; ctx.lineWidth = locked ? 3 : 2;
+  ctx.save(); ctx.strokeStyle = locked ? '#ff3a54' : other ? '#ffffff4a' : '#ffffffd0'; ctx.lineWidth = locked ? 3 : 2;
   ctx.beginPath();
   for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + bw, y, -1, 1], [x, y + bh, 1, -1], [x + bw, y + bh, -1, -1]]) {
     ctx.moveTo(cx + dx * s, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * s);
@@ -119,18 +119,22 @@ export function brackets(x, y, bw, bh, locked, tag) {
 const ICONS = {
   life: new Path2D('M-5-15H5V-5H15V5H5V15H-5V5H-15V-5H-5Z'),
   ammo: new Path2D('M-13-9Q-9-19-5-9V13H-13ZM-3-9Q1-19 5-9V13H-3ZM7-9Q11-19 15-9V13H7Z'),
-  eclipse: new Path2D('M5-17A17 17 0 1 0 5 17 13 17 0 0 1 5-17ZM9-6A6 6 0 1 1 9 6 6 6 0 0 1 9-6Z'),
-  nova: new Path2D('M0-19 4-5 15-13 7-2 19 3 6 5 9 18 0 8-9 18-6 5-19 3-7-2-15-13-4-5Z'),
   shield: new Path2D('M0-17 14-11V0Q13 11 0 18-13 11-14 0V-11Z'),
 };
+const pictures = {};
+function picture(kind) {
+  if (!pictures[kind]) { pictures[kind] = new Image(); pictures[kind].src = `img/weapons/${kind}.webp`; }
+  return pictures[kind];
+}
 /** Item escondido, flutuando sobre o lugar reconhecido. progress: quanto falta para pegar. */
-export function item(x, y, kind, { name, color }, progress, time) {
+export function item(x, y, kind, { name, color, weapon }, progress, time) {
   const bob = Math.sin(time * 3) * 5;
   ctx.save(); ctx.translate(x, y + bob);
   ctx.globalAlpha = .5; glow(0, 0, 78, color); ctx.globalAlpha = 1;
   ctx.fillStyle = '#120c26e6'; ctx.strokeStyle = color; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = color; ctx.fill(ICONS[kind]);
+  if (!weapon) { ctx.fillStyle = color; ctx.fill(ICONS[kind]); }
+  else if (picture(kind).naturalWidth) ctx.drawImage(picture(kind), -40, -20, 80, 40);
   if (progress) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, 42, -TAU / 4, -TAU / 4 + TAU * progress); ctx.stroke(); }
   text(name, 0, 66, '900 15px system-ui', color);
   ctx.restore();

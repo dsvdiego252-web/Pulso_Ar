@@ -84,22 +84,50 @@ test('em milhares de sorteios nenhum item volta ao lugar de onde saiu', () => {
   }
 });
 
-test('efeitos dos itens e munição limitada', () => {
-  const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true });
+test('no campo, munição e escudo acabam e só voltam achando', () => {
+  const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true }), w = WEAPONS.spark;
+  const step = s => { r.t += s; r.tick(0); };
   r.me.hp = 70; r.pick('life'); assert.equal(r.me.hp, DUEL.hp);
-  r.reserve = 0; r.ammo = 0;
-  r.reload(); assert.equal(r.reloadUntil - r.t, WEAPONS.spark.reload * FIELD.slow);
-  r.pick('ammo'); assert.deepEqual([r.reserve, r.ammo, r.reloading], [FIELD.mags, WEAPONS.spark.mag, false]);
-  r.reload(); assert.equal(r.reserve, FIELD.mags); // cheia: não gasta
-  r.shield(); r.t += 5; r.pick('shield'); assert.equal(r.shield(), true);
-  r.t += 5; r.pick('nova'); assert.equal(r.weaponKey, 'nova');
-  assert.equal(r.pick('prism'), false); // arma comum não é item
-  r.me.hp = 1; r.budget = 3; r.takeHit({ near: true });
-  assert.equal(r.weaponKey, 'spark');
-  assert.equal(r.pick('life'), false);
+  for (let i = 0; i < FIELD.reserve; i++) { r.ammo = 0; assert.equal(r.reload(), true); step(w.reload); assert.equal(r.ammo, w.mag); }
+  r.ammo = 0;
+  assert.equal(r.reload(), false); assert.equal(r.dry, true); assert.equal(r.shoot(), 'empty');
+  r.pick('ammo'); step(w.reload); // recarrega sozinha se estava vazia
+  assert.deepEqual([r.ammo, r.reserve, r.dry], [w.mag, FIELD.mags - 1, false]);
+  assert.equal(r.shield(), true); step(DUEL.shieldTime + 60);
+  assert.equal(r.shield(), false);
+  r.pick('shield'); assert.equal(r.shield(), true);
+});
+
+test('armas achadas: cada uma com sua munição, troca e perda ao ser abatido', () => {
+  const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true });
+  assert.equal(r.swap(), false);
+  r.ammo = 3; r.pick('nova');
+  assert.deepEqual([r.weaponKey, r.ammo, r.reserve], ['nova', WEAPONS.nova.mag, 1]);
+  assert.equal(r.shoot(), 'shot');
+  assert.equal(r.swap(), true); assert.deepEqual([r.weaponKey, r.ammo], ['spark', 3]);
+  assert.equal(r.shoot(), null); r.t += .4; assert.equal(r.shoot(), 'shot');
+  r.pick('nova'); assert.deepEqual([r.weaponKey, r.bag.nova.reserve], ['spark', 2]);
+  r.swap(); assert.equal(r.ammo, WEAPONS.nova.mag - 1);
+  assert.equal(r.pick('constructor'), false);
+  r.me.hp = 1; r.takeHit({ near: true });
+  assert.deepEqual(Object.keys(r.bag), ['spark']); assert.equal(r.pick('life'), false);
+  // O dano segue a arma usada no tiro, mesmo logo depois da troca.
+  const v = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true });
+  assert.equal(v.takeHit({ w: 'nova' }).damage, WEAPONS.nova.far);
   const free = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark' });
-  free.reserve = 0; free.ammo = 0; free.reload(); assert.equal(free.reloadUntil, WEAPONS.spark.reload);
-  free.sync({ weapon: 'nova' }); assert.equal(free.foeWeaponKey, 'spark'); // sem campo não há arma especial
+  for (let i = 0; i < 9; i++) { free.ammo = 0; assert.ok(free.reload()); free.reloadUntil = 0; }
+  assert.equal(free.takeHit({ w: 'nova' }).damage, WEAPONS.spark.far); // sem campo não há outras armas
+});
+
+test('sempre há munição ou arma escondida', () => {
+  for (let run = 0; run < 500; run++) {
+    const k = new ItemKeeper(4 + run % 12);
+    for (let t = 100; t < 2000; t += 100) {
+      k.tick(t);
+      assert.ok(k.list.some(i => i.kind === 'ammo' || WEAPONS[i.kind]));
+      k.take(k.list[Math.floor(Math.random() * k.list.length)].id, t);
+    }
+  }
 });
 
 test('o envio do campo recupera partes perdidas', async t => {

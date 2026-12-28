@@ -9,20 +9,41 @@ const num = (v, min, max) => Number.isFinite(v) ? Math.min(max, Math.max(min, v)
 export class DuelRules {
   constructor({ host, weapon, foeWeapon, field = false }) {
     this.host = host;
-    this.field = field; // com campo há itens escondidos e munição limitada
-    this.reserve = FIELD.reserve;
-    this.baseKey = this.weaponKey = own(weapon);
+    this.field = field; // com campo, munição, escudos e outras armas são achados no local
+    this.shields = FIELD.shields;
+    this.baseKey = own(weapon);
+    this.equip();
     this.foeWeaponKey = own(foeWeapon);
     this.t = 0;
     this.over = false;
     this.me = { hp: DUEL.hp, deaths: 0, backAt: 0, immuneUntil: 0, shieldUntil: 0, shieldReadyAt: 0 };
     this.foe = { hp: DUEL.hp, deaths: 0, down: false, shield: false };
-    this.ammo = this.weapon.mag;
-    this.reloadUntil = 0;
-    this.nextShot = 0;
     this.shots = this.hits = this.heads = 0;
-    this.burstLeft = 0; // tiros que faltam na rajada em andamento
     this.budget = 3; // limita a cadência aceita do adversário, com folga para atraso da rede
+  }
+
+  /** Volta ao equipamento inicial: só a arma escolhida. */
+  equip() {
+    this.weaponKey = this.baseKey;
+    this.bag = { [this.baseKey]: { ammo: this.weapon.mag, reserve: FIELD.reserve } };
+    this.reloadUntil = this.nextShot = this.burstLeft = 0;
+  }
+  // Cada arma guarda a própria munição.
+  get ammo() { return this.bag[this.weaponKey].ammo; }
+  set ammo(n) { this.bag[this.weaponKey].ammo = n; }
+  get reserve() { return this.bag[this.weaponKey].reserve; }
+  set reserve(n) { this.bag[this.weaponKey].reserve = n; }
+  /** Sem um tiro sequer na arma da mão. */
+  get dry() { return this.field && this.ammo === 0 && this.reserve === 0 && !this.reloading; }
+  get nextWeapon() { const keys = Object.keys(this.bag); return keys[(keys.indexOf(this.weaponKey) + 1) % keys.length]; }
+
+  swap() {
+    const next = this.nextWeapon;
+    if (this.over || this.down || next === this.weaponKey) return false;
+    this.weaponKey = next;
+    this.reloadUntil = this.burstLeft = 0;
+    this.nextShot = this.t + .3;
+    return true;
   }
 
   get weapon() { return WEAPONS[this.weaponKey]; }
@@ -45,9 +66,7 @@ export class DuelRules {
       this.me.backAt = 0;
       this.me.hp = DUEL.hp;
       this.me.immuneUntil = this.t + DUEL.immunity;
-      this.ammo = this.weapon.mag;
-      this.reserve = Math.max(2, this.reserve);
-      this.reloadUntil = 0;
+      this.equip();
       events.push('respawn');
     }
     if (this.reloading && this.t >= this.reloadUntil) {
@@ -75,15 +94,15 @@ export class DuelRules {
 
   reload() {
     if (this.over || this.down || this.reloading || this.ammo === this.weapon.mag) return false;
+    if (this.field) { if (this.reserve === 0) return false; this.reserve--; }
     this.burstLeft = 0;
-    const spare = !this.field || this.reserve > 0;
-    if (this.field && spare) this.reserve--;
-    this.reloadUntil = this.t + this.weapon.reload * (spare ? 1 : FIELD.slow);
+    this.reloadUntil = this.t + this.weapon.reload;
     return true;
   }
 
   shield() {
-    if (this.over || this.down || this.t < this.me.shieldReadyAt) return false;
+    if (this.over || this.down || this.shielded) return false;
+    if (this.field) { if (!this.shields) return false; this.shields--; } else if (this.t < this.me.shieldReadyAt) return false;
     this.burstLeft = 0;
     this.me.shieldUntil = this.t + DUEL.shieldTime;
     this.me.shieldReadyAt = this.me.shieldUntil + DUEL.shieldCooldown;
@@ -94,16 +113,22 @@ export class DuelRules {
   pick(kind) {
     if (this.over || this.down) return false;
     if (kind === 'life') this.me.hp = Math.min(DUEL.hp, this.me.hp + FIELD.life);
-    else if (kind === 'ammo') { this.reserve += FIELD.mags; this.ammo = this.weapon.mag; this.reloadUntil = 0; }
-    else if (Object.hasOwn(WEAPONS, kind) && WEAPONS[kind].item) { this.weaponKey = kind; this.ammo = this.weapon.mag; this.reloadUntil = this.nextShot = this.burstLeft = 0; }
-    else if (kind === 'shield') this.me.shieldReadyAt = this.t;
+    else if (kind === 'ammo') { this.reserve += FIELD.mags; if (!this.ammo && !this.reloading) this.reload(); }
+    else if (kind === 'shield') this.shields++;
+    else if (Object.hasOwn(this.bag, kind)) this.bag[kind].reserve++;
+    else if (Object.hasOwn(WEAPONS, kind)) {
+      this.weaponKey = kind;
+      this.bag[kind] = { ammo: this.weapon.mag, reserve: 1 };
+      this.reloadUntil = this.nextShot = this.burstLeft = 0;
+    }
     else return false;
     return true;
   }
 
   /** O adversário diz que me acertou. O dano sai da tabela local, nunca da mensagem. */
-  takeHit({ head, near } = {}) {
+  takeHit({ head, near, w: used } = {}) {
     if (this.over || this.down) return { result: 'none' };
+    if (this.field && Object.hasOwn(WEAPONS, used)) this.foeWeaponKey = used; // pode ter trocado de arma agora
     if (this.budget < 1) return { result: 'none' };
     this.budget--;
     if (this.shielded) return { result: 'shield' };
@@ -115,8 +140,7 @@ export class DuelRules {
     this.me.deaths++;
     this.me.backAt = this.t + DUEL.respawn;
     this.me.shieldUntil = 0;
-    this.weaponKey = this.baseKey;
-    this.burstLeft = 0;
+    this.equip();
     return { result: 'down', damage, head: !!head };
   }
 

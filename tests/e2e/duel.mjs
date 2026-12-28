@@ -20,7 +20,7 @@ const cam = (name, crop) => {
   if (!existsSync(file)) execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-i', photo, '-t', '1', '-r', '10', '-vf', `crop=${crop},scale=720:1280`, '-pix_fmt', 'yuv420p', file]);
   return file;
 };
-const person = cam('pessoa', '480:852:50:190'), empty = cam('vazio', '330:586:400:40');
+const person = cam('adversario', '230:408:170:440'), empty = cam('vazio', '330:586:400:40');
 
 const kids = [
   spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}`, RELE: `localhost:${RELAY}` }, stdio: 'inherit' }),
@@ -73,8 +73,15 @@ try {
   await intruder.waitForFunction(() => document.getElementById('status').textContent.includes('dois jogadores'));
   await intruder.context().browser().close();
 
+  // Ana escaneia Beto pelos quatro lados; Beto não vê ninguém e joga sem escanear.
+  await beto.click('#skipPerson');
+  await ana.click('#ready');
+  await beto.waitForFunction(() => document.getElementById('foeInfo').textContent.includes('escaneando você'));
+  await ana.waitForFunction(() => document.getElementById('scanCount').textContent === '1/4', null, { timeout: 40000 });
+  await shot(ana, '3-escaneando');
+  await ana.waitForFunction(() => document.getElementById('personText').textContent.includes('Escaneado'), null, { timeout: 40000 });
   await Promise.all([ana.click('#ready'), beto.click('#ready')]);
-  await Promise.all([ana, beto].map(p => p.waitForSelector('#arena:not([hidden])', { timeout: 60000 })));
+  await Promise.all([ana, beto].map(p => p.waitForSelector('#arena.duel:not([hidden])', { timeout: 60000 })));
   await ana.waitForFunction(() => document.getElementById('count').textContent === '');
   if (relayOnly) { await leaveFull(ana); await ana.setViewportSize({ width: 780, height: 360 }); } // Ana joga com o celular deitado
   await ana.waitForTimeout(2500);

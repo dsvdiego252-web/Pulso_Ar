@@ -12,7 +12,7 @@ export const DUEL = {
 
 // tolerance: folga da mira, em fração da área analisada pela câmera; spread: a mesma folga desenhada na tela.
 // near: dano à queima-roupa; far: dano de longe. burst: tiros por toque; pause: espera entre rajadas.
-// item: só aparece escondida no campo e vale até o jogador ser abatido.
+// item: só aparece escondida no campo. Toda arma achada vale até o jogador ser abatido.
 export const WEAPONS = {
   spark:   { name: 'Faísca',    info: 'Leve, recarga rápida',  near: 17, far: 17, head: 2, interval: .27, mag: 12, reload: 1.1, zoom: 1.6, tolerance: .035, spread: 0, auto: false },
   ion:     { name: 'Íon',       info: 'Rajadas de três',       near: 11, far: 11, head: 2, interval: .09, burst: 3, pause: .4, mag: 24, reload: 1.7, zoom: 1.6, tolerance: .03, spread: 0, auto: true },
@@ -29,10 +29,10 @@ export const FIELD = {
   every: 12,          // segundos para repor um item pego
   near: .5, close: 2.6, // distância aceita: tamanho do lugar na imagem em relação ao gravado
   hold: 1.2,          // segundos com o item na mira para pegar
-  life: 50, mags: 3,  // vida e pentes de cada item
-  reserve: 3,         // pentes no começo; sem pente a recarga fica lenta
-  slow: 2.5,
-  kinds: { life: 3, ammo: 3, shield: 2, eclipse: 1, nova: 1 }, // chance de cada item
+  life: 50, mags: 2,  // vida e pentes de cada item
+  reserve: 2,         // pentes no começo; acabou, só achando munição ou outra arma
+  shields: 1,         // escudos no começo; os outros são achados no campo
+  kinds: { life: 3, ammo: 4, shield: 3, spark: 1, ion: 1, vortex: 1, prism: 1, eclipse: 1, nova: 1 }, // chance de cada item
 };
 
 export const SOLO = {
@@ -52,12 +52,13 @@ export const DETECTOR = {
   minScore: .38,
   maxAge: 350,        // ms: detecção mais velha que isso não vale para acertar
   grace: 300,         // ms: um tiro pode ser confirmado pela análise seguinte
+  same: .72,          // semelhança mínima com o adversário escaneado (0 a 1): menor aceita mais, maior confunde menos
   nearSize: .62,      // altura do alvo, em fração da imagem, para contar como "perto"
 };
 
 // Alfabeto sem letras que se confundem (I, O, Q…).
 export const ROOM = { prefix: 'pulso-ar-v3-', alphabet: 'ABCDEFGHJKLMNPRSTUVWXYZ', length: 5 };
-export const VERSION = 5; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
+export const VERSION = 6; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
 // Servidores públicos de mensagens usados quando a ligação direta não abre. Ao mudar, ajuste a CSP
 // em index.html e vercel.json.
 export const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
