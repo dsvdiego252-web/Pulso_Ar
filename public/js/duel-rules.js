@@ -56,6 +56,9 @@ export class DuelRules {
   get reloading() { return this.reloadUntil > 0; }
   get left() { return Math.max(0, DUEL.seconds - this.t); }
 
+  /** Tempo esgotado com empate: o próximo abate decide a rodada. */
+  get golden() { return !this.over && this.left === 0; }
+
   /** Avança o tempo e devolve o que aconteceu: 'respawn', 'reloaded', 'end'. */
   tick(dt) {
     if (this.over) return [];
@@ -74,7 +77,8 @@ export class DuelRules {
       this.ammo = this.weapon.mag;
       events.push('reloaded');
     }
-    if (this.host && (this.left === 0 || this.me.deaths >= DUEL.limit || this.foe.deaths >= DUEL.limit)) {
+    const tied = this.me.deaths === this.foe.deaths && this.t < DUEL.seconds + DUEL.golden;
+    if (this.host && ((this.left === 0 && !tied) || this.me.deaths >= DUEL.limit || this.foe.deaths >= DUEL.limit)) {
       events.push('end');
     }
     return events;
@@ -135,7 +139,7 @@ export class DuelRules {
     if (this.t < this.me.immuneUntil) return { result: 'immune' };
     const w = this.foeWeapon, head = zone === 'head';
     const damage = Math.round((near ? w.near : w.far) * (zone === 'head' ? w.head : zone === 'legs' ? LEGS : 1));
-    const part = { zone: zone === 'legs' ? 'legs' : head ? 'head' : 'body', head };
+    const part = { zone: zone === 'legs' ? 'legs' : head ? 'head' : 'body', head, w: this.foeWeaponKey };
     this.me.hp = Math.max(0, this.me.hp - damage);
     if (this.me.hp > 0) return { result: 'hit', damage, ...part };
     this.me.deaths++;
@@ -165,7 +169,7 @@ export class DuelRules {
     this.foe.shield = !!shield;
     // O convidado segue o relógio do anfitrião; prazos locais andam junto para não encurtar.
     if (!this.host && Number.isFinite(clock)) {
-      const shift = num(clock, 0, DUEL.seconds) - this.t;
+      const shift = num(clock, 0, DUEL.seconds + DUEL.golden) - this.t;
       if (Math.abs(shift) > .5) this.shiftClock(shift);
     }
   }

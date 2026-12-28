@@ -141,7 +141,7 @@ input:focus-visible{outline:3px solid var(--lime);outline-offset:1px}
 button:disabled{opacity:.55;cursor:default}
 #arena.solo .duel-only,#arena.duel .solo-only{display:none}
 #scoreline{gap:8px}#scoreline:before{content:none}#scoreline b{font-size:20px}#scoreline span{font-size:14px;color:#cfc8ee}
-#scoreline b:last-child{color:#ff8094}
+#scoreline #foeKills{color:#ff8094}
 #foeBox{position:absolute;top:calc(max(14px, env(safe-area-inset-top)) + 50px);right:14px;display:flex;align-items:center;gap:8px;background:#110e26dc;border:1px solid #ffffff42;border-radius:12px;padding:6px 11px;min-height:35px;color:var(--lime);font:800 13px system-ui;pointer-events:none}
 #foeName{color:#fff;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #foeBox .track{width:clamp(50px,15vw,80px)}
@@ -230,3 +230,10 @@ h2{font-size:25px;margin:6px 0}
 #shield.none{opacity:.55}
 #scanFrame.good{border:3px solid var(--lime)}
 @media(max-height:500px) and (orientation:landscape){#arena.landscape .stack{gap:10px}#arena.landscape #swap,#arena.landscape #shield{width:56px;height:56px;min-height:56px}}
+
+/* ---------- Rodadas ---------- */
+.wins{display:inline-grid;gap:3px}
+.wins i{display:block;transform:none;background:none;margin:0;box-shadow:none;width:8px;height:8px;border-radius:50%;border:1px solid #ffffff90}
+#scoreline #myRounds i.on{background:var(--lime);border-color:var(--lime)}
+#scoreline #foeRounds i.on{background:#ff5f77;border-color:#ff5f77}
+#timer.golden{color:#ffd23e;border-color:#ffd23e}

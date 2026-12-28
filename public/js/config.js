@@ -2,8 +2,11 @@
 
 export const DUEL = {
   hp: 100,
-  seconds: 180,       // duração da partida
-  limit: 5,           // abates para vencer antes do tempo
+  rounds: 3, wins: 2, // melhor de 3: quem vence 2 rodadas leva a partida
+  seconds: 75,        // duração da rodada
+  limit: 3,           // abates para vencer a rodada antes do tempo
+  golden: 25,         // empate no tempo: segundos de ponto de ouro, em que o próximo abate decide
+  pause: 6,           // intervalo entre rodadas
   respawn: 5,         // segundos fora após ser abatido
   immunity: 2.5,      // proteção ao voltar
   shieldTime: 2.5,    // duração do escudo
@@ -34,7 +37,9 @@ export const FIELD = {
   life: 50, mags: 2,  // vida e pentes de cada item
   reserve: 2,         // pentes no começo; acabou, só achando munição ou outra arma
   shields: 1,         // escudos no começo; os outros são achados no campo
-  kinds: { life: 3, ammo: 4, shield: 3, spark: 1, ion: 1, vortex: 1, prism: 1, eclipse: 1, nova: 1 }, // chance de cada item
+  kinds: { life: 3, ammo: 4, shield: 3, spark: 1, ion: 1, vortex: 1, prism: 1 }, // chance de cada item
+  // Arma rara: uma por vez, anunciada aos dois jogadores.
+  rare: { kinds: ['eclipse', 'nova'], first: 18, every: 25, hold: 2 },
 };
 
 export const SOLO = {
@@ -62,7 +67,7 @@ export const DETECTOR = {
 
 // Alfabeto sem letras que se confundem (I, O, Q…).
 export const ROOM = { prefix: 'pulso-ar-v3-', alphabet: 'ABCDEFGHJKLMNPRSTUVWXYZ', length: 5 };
-export const VERSION = 7; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
+export const VERSION = 8; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
 // Servidores públicos de mensagens usados quando a ligação direta não abre. Ao mudar, ajuste a CSP
 // em index.html e vercel.json.
 export const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];

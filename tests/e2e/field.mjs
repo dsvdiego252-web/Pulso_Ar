@@ -31,7 +31,8 @@ const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream',
 async function player(name) {
   const page = await (await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] })).newPage();
   // ARMAS=1: só armas escondidas, para testar a troca.
-  if (process.env.ARMAS) await page.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('life: 3, ammo: 4, shield: 3, ', '') }); });
+  if (process.env.ARMAS) await page.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('life: 3, ammo: 4, shield: 3, ', '').replace('first: 18', 'first: 5') }); });
+  await page.addInitScript(() => { window.spoken = []; Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [], speak: u => window.spoken.push(u.text), cancel() {}, addEventListener() {} } }); });
   if (process.env.VIA === 'rele') await page.addInitScript(() => { delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; });
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('INFO:')) errors.push(`${name}: ${m.text()}`); });
@@ -73,6 +74,7 @@ try {
     await ana.waitForTimeout(150);
   }
   assert.equal(found.size, 2, 'os dois deveriam achar itens');
+  if (process.env.ARMAS) for (const p of [ana, beto]) await p.waitForFunction(() => window.spoken.some(s => /(Eclipse|Supernova) no campo/.test(s)), null, { timeout: 15000 });
   // Troca de arma: pega uma e volta para a primeira.
   assert.ok(await ana.locator('#swap').isVisible());
   assert.ok(!process.env.ARMAS || await ana.locator('#swap').isEnabled());

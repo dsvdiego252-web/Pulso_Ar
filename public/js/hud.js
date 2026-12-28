@@ -1,7 +1,9 @@
 // Camada 2D: disparos, mira, luneta, marcadores e avisos de dano.
 import { clamp, TAU } from './dom.js';
+import { clearImpacts } from './impact.js';
 
 const canvas = document.getElementById('fx'), ctx = canvas.getContext('2d');
+export { ctx };
 let w = 1, h = 1, effects = [];
 
 export function resizeHud(width, height) {
@@ -10,7 +12,7 @@ export function resizeHud(width, height) {
   canvas.width = Math.floor(w * d); canvas.height = Math.floor(h * d);
   ctx.setTransform(d, 0, 0, d, 0, 0);
 }
-export const clearEffects = () => { effects = []; };
+export const clearEffects = () => { effects = []; clearImpacts(); };
 export const clearHud = () => ctx.clearRect(0, 0, w, h);
 
 export function beam(x, y, color, spread = 0) { effects.push({ type: 'beam', x, y, color, spread, life: 0, d: .135 }); }
@@ -127,9 +129,14 @@ function picture(kind) {
   return pictures[kind];
 }
 /** Item escondido, flutuando sobre o lugar reconhecido. progress: quanto falta para pegar. */
-export function item(x, y, kind, { name, color, weapon }, progress, time) {
+export function item(x, y, kind, { name, color, weapon }, progress, time, rare = false) {
   const bob = Math.sin(time * 3) * 5;
   ctx.save(); ctx.translate(x, y + bob);
+  if (rare) {
+    ctx.scale(1.35, 1.35); ctx.save(); ctx.rotate(time * .8); ctx.fillStyle = color + '55';
+    for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); ctx.beginPath(); ctx.moveTo(30, -5); ctx.lineTo(82 + 8 * Math.sin(time * 5 + i), 0); ctx.lineTo(30, 5); ctx.fill(); }
+    ctx.restore();
+  }
   ctx.globalAlpha = .5; glow(0, 0, 78, color); ctx.globalAlpha = 1;
   ctx.fillStyle = '#120c26e6'; ctx.strokeStyle = color; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.fill(); ctx.stroke();

@@ -1,6 +1,6 @@
 import { store } from './dom.js';
 
-let on = store.get('pulsoSound', 'on') !== 'off', audio, noise;
+let on = store.get('pulsoSound', 'on') !== 'off', audio, noise, master;
 
 export const soundOn = () => on;
 export function toggleSound() { on = !on; store.set('pulsoSound', on ? 'on' : 'off'); unlock(); tone(560, 880, .16); return on; }
@@ -11,11 +11,20 @@ export function unlock() {
   try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume().catch(() => {}); } catch { /* sem áudio */ }
 }
 
+/** Tudo passa por um compressor: sons juntos não estouram e os fracos aparecem mais. */
+function output() {
+  if (!master) {
+    master = audio.createDynamicsCompressor(); master.threshold.value = -20; master.ratio.value = 5;
+    const g = audio.createGain(); g.gain.value = 1.7;
+    master.connect(g).connect(audio.destination);
+  }
+  return master;
+}
 function envelope(vol, len) {
   const g = audio.createGain(), t = audio.currentTime;
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(.0001, t + len);
-  g.connect(audio.destination);
+  g.connect(output());
   return g;
 }
 
@@ -53,8 +62,21 @@ export const sfx = {
   },
   empty() { tone(190, 150, .05, .1, 'square'); },
   reload() { tone(240, 480, .1); setTimeout(() => tone(480, 800, .09), 160); },
-  hit() { tone(1250, 1700, .08, .13); },
-  head() { tone(1500, 2500, .16, .15); },
+  /** Impacto no corpo do adversário, com o timbre da arma. */
+  hit(kind) {
+    tone(1250, 1700, .08, .13);
+    if (kind === 'ion') hiss(6500, .08, .12);
+    else if (kind === 'vortex') { tone(190, 45, .22, .22); hiss(1300, .25, .18); }
+    else if (kind === 'prism') { tone(2600, 3900, .22, .08, 'sine'); hiss(7000, .16, .1); }
+    else if (kind === 'eclipse') { tone(80, 260, .3, .24, 'sine'); hiss(900, .35, .16); }
+    else if (kind === 'nova') { tone(120, 28, .6, .3); hiss(3000, .5, .22); }
+    else tone(300, 90, .1, .16);
+  },
+  head() { tone(1500, 2500, .16, .15); tone(2100, 2100, .45, .1, 'sine'); setTimeout(() => tone(3150, 3150, .4, .07, 'sine'), 60); },
+  rare() { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, f * 1.01, .3, .14), i * 110)); },
+  heart() { tone(68, 42, .13, .4, 'sine'); setTimeout(() => tone(60, 38, .16, .3, 'sine'), 170); },
+  last() { tone(880, 860, .09, .12, 'square'); },
+  round(good) { (good ? [523, 659, 784] : [440, 370, 294]).forEach((f, i) => setTimeout(() => tone(f, f, .28, .14), i * 150)); },
   blocked() { tone(700, 420, .22, .1, 'sine'); },
   hurt() { tone(135, 27, .45, .34); hiss(700, .25, .2); },
   boom() { tone(154, 27, .32, .24); hiss(1800, .35, .2); },

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { DUEL, FIELD, WEAPONS } from '../../public/js/config.js';
 import { DuelRules } from '../../public/js/duel-rules.js';
 import { FieldShare } from '../../public/js/field.js';
-import { cleanItems, ItemKeeper } from '../../public/js/items.js';
+import { cleanItems, ItemKeeper, isRare } from '../../public/js/items.js';
 import { extract, KNOWN, match, pack, recognize, Survey, unpack } from '../../public/js/places.js';
 
 const W = 400, H = 300;
@@ -60,8 +60,8 @@ test('o campo vai e volta igual, e dados inválidos são recusados', () => {
 test('os itens não repetem lugar, só saem uma vez e voltam em outro ponto', () => {
   const k = new ItemKeeper(6);
   k.tick(100);
-  assert.equal(k.list.length, k.target);
-  assert.equal(new Set(k.list.map(i => i.place)).size, k.target);
+  assert.equal(k.list.length, k.target + 1); // mais a arma rara
+  assert.equal(new Set(k.list.map(i => i.place)).size, k.target + 1);
   const { id, place, kind } = k.list[0];
   assert.equal(k.take(id, 100), kind);
   assert.equal(k.take(id, 100), null);
@@ -76,12 +76,25 @@ test('em milhares de sorteios nenhum item volta ao lugar de onde saiu', () => {
     const k = new ItemKeeper(places);
     k.tick(100);
     for (let t = 200, n = 0; n < 6; n++, t += 100) {
-      const { id, place } = k.list[Math.floor(Math.random() * k.list.length)];
-      k.take(id, t); k.tick(t + FIELD.every);
+      const { id, place, kind } = k.list[Math.floor(Math.random() * k.list.length)];
+      k.take(id, t); k.tick(t + FIELD.rare.every);
       assert.notEqual(k.list.at(-1).place, place);
-      assert.equal(new Set(k.list.map(i => i.place)).size, k.target);
+      assert.equal(new Set(k.list.map(i => i.place)).size, k.target + 1);
+      assert.equal(k.list.filter(i => isRare(i.kind)).length, 1);
+      assert.equal(isRare(k.list.at(-1).kind), isRare(kind));
     }
   }
+});
+
+test('arma rara: aparece na hora certa, uma por vez, e só ela traz Eclipse e Supernova', () => {
+  const k = new ItemKeeper(8);
+  k.tick(FIELD.rare.first - .1);
+  assert.ok(!k.list.some(i => isRare(i.kind)));
+  assert.equal(k.tick(FIELD.rare.first), true);
+  const rare = k.list.find(i => isRare(i.kind));
+  assert.equal(k.take(rare.id, 30), rare.kind);
+  k.tick(30 + FIELD.rare.every - .1); assert.ok(!k.list.some(i => isRare(i.kind)));
+  k.tick(30 + FIELD.rare.every); assert.ok(k.list.some(i => isRare(i.kind)));
 });
 
 test('no campo, munição e escudo acabam e só voltam achando', () => {

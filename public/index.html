@@ -65,7 +65,7 @@
 <div id="arena" hidden>
 <video muted playsinline autoplay></video><canvas id="sky"></canvas><canvas id="stage"></canvas><canvas id="fx"></canvas>
 <div id="hud"><div class="chip solo-only">PONTOS <b id="score">0</b></div>
-<div class="chip duel-only" id="scoreline"><b id="myKills">0</b><span>×</span><b id="foeKills">0</b></div><b id="timer">1:00</b>
+<div class="chip duel-only" id="scoreline"><span class="wins" id="myRounds"></span><b id="myKills">0</b><span>×</span><b id="foeKills">0</b><span class="wins" id="foeRounds"></span></div><b id="timer">1:00</b>
 <button class="round" id="turn" aria-label="Girar a tela"><svg><use href="#rotate"/></svg></button>
 <button class="round" id="pause" aria-label="Pausar ou sair"><svg><use href="#halt"/></svg></button></div>
 <div id="vitals"><svg viewBox="0 0 24 24"><path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6Z" fill="currentColor" stroke="none"/></svg><span id="hp">100</span><div class="track"><div id="health"></div></div></div>

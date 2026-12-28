@@ -35,7 +35,10 @@ async function player(name, camera) {
   const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] });
   ctx.on('request', r => { if (/^http/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') external.push(r.url()); });
   if (relayOnly) await ctx.addInitScript(() => { delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; });
+  await ctx.addInitScript(() => { window.spoken = []; Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [], speak: u => window.spoken.push(u.text), cancel() {}, addEventListener() {} } }); });
   const page = await ctx.newPage();
+  // Volta mais rápida, para o teste não demorar.
+  await page.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('respawn: 5', 'respawn: 2') }); });
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error' && !m.text().startsWith('INFO:')) errors.push(`${name}: ${m.text()}`); });
   return page;
@@ -109,14 +112,27 @@ try {
 
   // Fim da partida e revanche.
   await ana.locator('#fire').hover().catch(() => {});
-  for (let i = 0; i < 80 && await ana.locator('#overlay').isHidden(); i++) {
-    if (await num(ana, '#ammo') === 0) await ana.locator('#reload').dispatchEvent('pointerdown');
-    await ana.locator('#fire').click({ timeout: 1000 }).catch(() => {});
-    await ana.waitForTimeout(1000);
-  }
+  const shoot = async done => {
+    for (let i = 0; i < 80 && !await done(); i++) {
+      if (await num(ana, '#ammo') === 0) await ana.locator('#reload').dispatchEvent('pointerdown');
+      await ana.locator('#fire').click({ timeout: 1000 }).catch(() => {});
+      await ana.waitForTimeout(700);
+    }
+  };
+  const title = p => p.textContent('#heading');
+  await shoot(() => ana.locator('#overlay').isVisible());
+  assert.equal(await title(ana), 'Rodada vencida!'); await beto.waitForSelector('#overlay:not([hidden])'); assert.equal(await title(beto), 'Rodada perdida');
+  await shot(ana, '7b-rodada');
+  await Promise.all([ana, beto].map(p => p.waitForSelector('#overlay', { state: 'hidden', timeout: 15000 })));
+  assert.deepEqual([await num(ana, '#myKills'), await num(beto, '#foeKills')], [0, 0]);
+  assert.deepEqual([await ana.locator('#myRounds .on').count(), await beto.locator('#foeRounds .on').count()], [1, 1]);
+  await ana.waitForFunction(() => document.getElementById('count').textContent === '');
+  let burst = 0;
+  await shoot(async () => { if (burst++ === 1) await shot(ana, '7c-impacto'); return ana.locator('#overlay').isVisible(); });
   assert.equal(await ana.textContent('#heading'), 'Você venceu!');
-  await beto.waitForSelector('#overlay:not([hidden])');
-  assert.equal(await beto.textContent('#heading'), 'Você perdeu');
+  await beto.waitForFunction(() => document.getElementById('heading').textContent === 'Você perdeu');
+  const spoken = await ana.evaluate(() => window.spoken);
+  for (const line of ['Rodada 1', 'Valendo!', 'Adversário abatido!', 'Rodada vencida!', 'Rodada 2', 'Vitória! Você venceu a partida!']) assert.ok(spoken.includes(line), line + ' / ' + spoken);
   await shot(ana, '8-vitoria');
   await ana.getByText('Revanche').click(); await ana.click('#ready');
   await beto.getByText('Revanche').click(); await beto.click('#ready');

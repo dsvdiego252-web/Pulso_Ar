@@ -1,7 +1,10 @@
 // Modo duelo: liga as regras à câmera, à detecção de pessoas, à rede e à tela.
 import { DETECTOR, FIELD, WEAPONS } from './config.js';
 import { Identity } from './identity.js';
-import { cleanItems, ItemKeeper, ITEMS } from './items.js';
+import { cleanItems, isRare, ItemKeeper, ITEMS } from './items.js';
+import { LOOKS } from './arsenal.js';
+import { bodyFlash, drawImpacts, impact } from './impact.js';
+import { say } from './voice.js';
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
 import { camera } from './camera.js';
@@ -14,8 +17,9 @@ import * as stage from './stage.js';
 const ZONES = { head: 'CABEÇA', body: 'TRONCO', legs: 'PERNAS' };
 
 export class Duel {
-  constructor(view, { room, detector, weapon, foe, onhint, field = null, profile = null }) {
-    Object.assign(this, { view, room, detector, onhint, field, foeName: foe.name });
+  constructor(view, { room, detector, weapon, foe, onhint, field = null, profile = null, round = 1 }) {
+    Object.assign(this, { view, room, detector, onhint, field, round, foeName: foe.name });
+    this.hitAt = -5; this.hitColor = '#fff'; this.said = new Set(); this.beat = 0;
     this.rules = new DuelRules({ host: room.host, weapon, foeWeapon: foe.weapon, field: !!field });
     this.identity = new Identity(profile);
     this.keeper = field && room.host ? new ItemKeeper(field.count) : null;
@@ -36,6 +40,12 @@ export class Duel {
     this.show();
   }
 
+  /** Toda mensagem leva a rodada: as atrasadas da rodada anterior são ignoradas. */
+  send(msg) { this.room.send({ ...msg, r: this.round }); }
+  /** Aviso falado uma vez por rodada. */
+  once(key, run) { if (!this.said.has(key)) { this.said.add(key); run(); } }
+
+  get golden() { return this.rules.golden; }
   get weaponKey() { return this.rules.weaponKey; }
   get zooms() { return this.rules.weapon.zooms; }
   get left() { return this.rules.left; }
@@ -83,7 +93,7 @@ export class Duel {
     if (target) for (const _ of ripe) this.claim(target);
   }
 
-  claim({ zone, near }) { this.room.send({ t: 'hit', zone, near, w: this.weaponKey }); }
+  claim({ zone, near }) { this.send({ t: 'hit', zone, near, w: this.weaponKey }); }
 
   reload() {
     if (this.frozen || !this.rules.reload()) return false;
@@ -94,20 +104,22 @@ export class Duel {
   warnDry() {
     if (!this.rules.dry) return;
     const other = Object.entries(this.rules.bag).some(([k, b]) => k !== this.weaponKey && b.ammo + b.reserve > 0);
+    say(other ? 'Troque de arma' : 'Sem munição', 1);
     this.onhint(other ? 'Sem munição! Troque de arma.' : 'Sem munição! Procure munição ou outra arma.', 2.5);
   }
   shield() { if (!this.frozen && this.rules.shield()) { sfx.guard(); this.report(); this.show(); } else if (this.field && !this.rules.shields && !this.rules.shielded) this.onhint('Sem escudo. Procure outro no campo.', 2); }
 
   /** Mensagens do adversário durante a partida. */
   receive(msg) {
+    if (msg.r !== this.round) return;
     const r = this.rules, { w, h } = this.view;
     if (msg.t === 'hit') {
       const ack = r.takeHit(msg);
-      this.room.send({ t: 'ack', ...ack });
+      this.send({ t: 'ack', ...ack });
       if (ack.damage) {
         this.damageAt = r.t; this.damage = ack.damage;
         sfx.hurt(); vibrate(ack.result === 'down' ? [200, 80, 200] : [60, 40, 60]);
-        if (ack.result === 'down') { this.view.held = false; this.pending = []; sfx.boom(); }
+        if (ack.result === 'down') { this.view.held = false; this.pending = []; sfx.boom(); say('Você foi abatido', 3); }
       } else if (ack.result === 'shield') sfx.blocked();
       this.report(); this.show();
     } else if (msg.t === 'ack') {
@@ -118,13 +130,19 @@ export class Duel {
         const legs = msg.zone === 'legs';
         hud.marker(msg.head ? '#ffd23e' : '#ffffff', msg.result === 'down');
         hud.label(w / 2 + 44, y, (msg.head ? 'CABEÇA ' : legs ? 'PERNAS ' : '') + '−' + damage, msg.head ? '#ffd23e' : legs ? '#d5c8ff' : '#ceff4a');
-        if (msg.head) sfx.head(); else sfx.hit();
-        if (msg.result === 'down') { hud.burst(w / 2, h / 2, '#ff5f77', 34); this.onhint('Você abateu ' + this.foeName + '!', 2.2); sfx.boom(); }
-      } else if (msg.result === 'shield') { hud.label(w / 2, y, 'ESCUDO', '#38e8ff'); sfx.blocked(); }
+        const kind = Object.hasOwn(LOOKS, msg.w) ? msg.w : this.weaponKey, size = this.foeSize();
+        impact(w / 2, h / 2, kind, size, !!msg.head);
+        this.hitAt = r.t; this.hitColor = LOOKS[kind].color;
+        sfx.hit(kind); if (msg.head) sfx.head();
+        vibrate(msg.head ? [25, 30, 45] : 25);
+        if (msg.head && msg.result !== 'down') say('Na cabeça!', 1);
+        if (msg.result === 'down') { impact(w / 2, h / 2, 'down', size); hud.burst(w / 2, h / 2, '#ff5f77', 34); this.onhint('Você abateu ' + this.foeName + '!', 2.2); sfx.boom(); say(msg.head ? 'Na cabeça! Adversário abatido!' : 'Adversário abatido!', 3); }
+      } else if (msg.result === 'shield') { impact(w / 2, h / 2, 'shield', this.foeSize()); hud.label(w / 2, y, 'ESCUDO', '#38e8ff'); sfx.blocked(); }
       else if (msg.result === 'immune') hud.label(w / 2, y, 'PROTEGIDO', '#d5c8ff');
     } else if (msg.t === 'state') { r.sync(msg); this.show(); }
     else if (!this.field) return;
-    else if (msg.t === 'items') { if (!this.keeper) this.items = cleanItems(msg.list); }
+    else if (msg.t === 'items') { if (!this.keeper) { this.items = cleanItems(msg.list); this.announce(); } }
+    else if (msg.t === 'lostrare') { if (isRare(msg.kind)) this.rivalGot(msg.kind); }
     else if (msg.t === 'take') { if (this.keeper) this.deliver(msg.id); }
     else if (msg.t === 'got') { if (!this.keeper) this.collect(msg.id, msg.kind); }
   }
@@ -135,11 +153,23 @@ export class Duel {
     if (!this.given.has(id)) {
       const kind = this.keeper.take(id, this.rules.t);
       if (kind) this.given.set(id, kind);
+      if (isRare(kind)) this.rivalGot(kind);
       this.listItems();
     }
-    if (this.given.has(id)) this.room.send({ t: 'got', id, kind: this.given.get(id) });
+    if (this.given.has(id)) this.send({ t: 'got', id, kind: this.given.get(id) });
   }
-  listItems() { this.items = this.keeper.list; this.lastList = this.rules.t; this.room.send({ t: 'items', list: this.items }); }
+  /** Arma rara no campo: os dois ficam sabendo e correm atrás. */
+  announce() {
+    for (const { id, kind } of this.items) if (isRare(kind)) this.once('rare' + id, () => {
+      const { name } = WEAPONS[kind];
+      this.onhint(`${name} apareceu no campo! Ache antes do rival.`, 4); sfx.rare(); vibrate([60, 50, 60, 50, 120]); say(`${name} no campo!`, 2);
+    });
+  }
+  rivalGot(kind) { const { name } = WEAPONS[kind]; this.onhint(`Cuidado! ${this.foeName} pegou a ${name}.`, 3.5); sfx.charge(); say(`Cuidado! O rival pegou a ${name}`, 2); }
+  /** Tamanho do adversário na tela, para o efeito combinar com a distância. */
+  foeSize() { return Math.min(1.7, Math.max(.55, (this.foeBox?.h ?? 300) / 380)); }
+
+  listItems() { this.items = this.keeper.list; this.announce(); this.lastList = this.rules.t; this.send({ t: 'items', list: this.items }); }
 
   collect(id, kind) {
     if (this.taken.has(id) || !Object.hasOwn(ITEMS, kind)) return;
@@ -151,6 +181,7 @@ export class Duel {
     this.picks++;
     const { w, h } = this.view, { got, color } = ITEMS[kind];
     hud.burst(w / 2, h / 2, color, 30); this.onhint(had ? `+1 pente de ${WEAPONS[kind].name}!` : got, 2.2); sfx.pick(); vibrate([40, 40, 90]);
+    if (isRare(kind)) say(`Você pegou a ${WEAPONS[kind].name}!`, 2);
     this.report(); this.show();
   }
 
@@ -177,16 +208,18 @@ export class Duel {
     const fit = Math.max(w / vw, h / vh) * mag, x = w / 2 + (s.x - .5) * vw * fit, y = h / 2 + (s.y - .5) * vh * fit;
     const centered = Math.hypot(x - w / 2, y - h / 2) < Math.min(w, h) * .3;
     if (centered && !r.down && !this.frozen) s.held += dt; else s.held = Math.max(0, s.held - dt);
-    hud.item(x, y, s.kind, ITEMS[s.kind], Math.min(1, s.held / FIELD.hold), r.t);
-    if (s.held < FIELD.hold || r.t - this.asked < .6) return;
+    const rare = isRare(s.kind), hold = rare ? FIELD.rare.hold : FIELD.hold;
+    hud.item(x, y, s.kind, ITEMS[s.kind], Math.min(1, s.held / hold), r.t, rare);
+    if (s.held < hold || r.t - this.asked < .6) return;
     this.asked = r.t;
-    if (!this.keeper) { this.room.send({ t: 'take', id: s.id }); return; }
+    if (!this.keeper) { this.send({ t: 'take', id: s.id }); return; }
     const { id } = s, kind = this.keeper.take(id, r.t);
     this.listItems();
+    if (kind && isRare(kind)) this.send({ t: 'lostrare', kind });
     if (kind) this.collect(id, kind);
   }
 
-  report() { this.lastReport = this.rules.t; this.room.send({ t: 'state', ...this.rules.snapshot() }); }
+  report() { this.lastReport = this.rules.t; this.send({ t: 'state', ...this.rules.snapshot() }); }
 
   freeze(on) { this.frozen = on; this.view.held = false; this.pending = []; if (!on) this.report(); }
 
@@ -225,13 +258,16 @@ export class Duel {
       const side = Math.min(vw, vh) * this.detector.crop * Math.max(w / vw, h / vh) * mag;
       const toX = v => w / 2 + (v - .5) * side, toY = v => h / 2 + (v - .5) * side;
       for (const b of this.detector.boxes) {
+        if (b.foe) { this.foeBox = { h: b.h * side }; bodyFlash(hud.ctx, toX(b.x), toY(b.y), b.w * side, b.h * side, this.hitColor, r.t - this.hitAt); }
         hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, ZONES[target?.zone], !b.foe);
       }
     }
     if (this.field) this.frameItems(dt, mag);
+    if (!this.frozen) this.tension(dt);
     const muzzle = stage.drawStage({ time: r.t, zoom, sway: 0, kick: recoil(r.t - this.lastShot), lower: r.down ? 1 : r.reloading ? .45 : 0 });
     hud.scopeMask(zoom);
     if (r.shielded) hud.shieldGlow(r.t);
+    drawImpacts(hud.ctx, dt);
     hud.drawEffects(dt, muzzle);
     hud.damageFlash(r.t - this.damageAt, this.damage);
     if (!r.down) hud.reticle(w / 2, h / 2, !!target, zoom, r.weapon.spread);
@@ -245,9 +281,18 @@ export class Duel {
     return events.includes('end') ? 'end' : null;
   }
 
+  /** Sons e avisos do fim da rodada e de vida baixa. */
+  tension(dt) {
+    const r = this.rules, left = Math.ceil(r.left);
+    if (r.left > 0 && left <= 30) this.once('30', () => say('Trinta segundos!', 2));
+    if (r.left > 0 && left <= 5) this.once('s' + left, () => sfx.last());
+    if (r.golden && r.me.deaths === r.foe.deaths) this.once('golden', () => { sfx.rare(); this.onhint('PONTO DE OURO! O próximo abate vence a rodada.', 4); say('Ponto de ouro!', 3); });
+    if (!r.down && r.me.hp <= 25 && (this.beat -= dt) <= 0) { this.beat = 1; sfx.heart(); }
+  }
+
   stats() {
     const r = this.rules;
-    return { kills: r.foe.deaths, deaths: r.me.deaths, picks: this.field ? this.picks : null, heads: r.heads, accuracy: Math.min(100, Math.round(100 * r.hits / Math.max(1, r.shots))) };
+return { kills: r.foe.deaths, deaths: r.me.deaths, picks: this.picks, heads: r.heads, hits: r.hits, shots: r.shots };
   }
 
   dispose() { this.gone = true; this.detector.onresult = null; }

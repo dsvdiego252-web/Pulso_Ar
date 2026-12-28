@@ -58,15 +58,16 @@ test('só o anfitrião encerra, por limite ou por tempo', () => {
   host.sync({ hp: 0, deaths: DUEL.limit });
   assert.ok(host.tick(.01).includes('end'));
   assert.ok(!run(guest, DUEL.seconds + 5).includes('end'));
-  assert.ok(run(make(), DUEL.seconds + .1).includes('end'));
+  const ahead = make(); ahead.foe.deaths = 1;
+  assert.ok(run(ahead, DUEL.seconds + .1).includes('end'));
 });
 
 test('os dois lados chegam ao mesmo resultado', () => {
   const host = make(), guest = make({ host: false });
-  host.me.deaths = 2; host.foe.deaths = 4;
+  host.me.deaths = 1; host.foe.deaths = 3;
   assert.equal(host.finish(), 'win');
   assert.equal(guest.finish(host.final), 'lose');
-  assert.deepEqual([guest.me.deaths, guest.foe.deaths], [4, 2]);
+  assert.deepEqual([guest.me.deaths, guest.foe.deaths], [3, 1]);
 });
 
 test('convidado acompanha o relógio sem encurtar a própria volta', () => {
@@ -105,4 +106,13 @@ test('pernas tiram pouco, tronco mais e cabeça mais ainda, em todas as armas', 
     assert.ok(hit('head') <= DUEL.hp && w.zooms.length === 2 && w.zooms[0] < w.zooms[1], weapon);
     assert.equal(hit('constructor'), hit('body'));
   }
+});
+
+test('empate no tempo vira ponto de ouro: o próximo abate decide, com prazo', () => {
+  const r = make();
+  assert.ok(!run(r, DUEL.seconds + 1).includes('end')); assert.equal(r.golden, true);
+  r.sync({ hp: 0, deaths: 1, down: true });
+  assert.ok(r.tick(.01).includes('end')); assert.equal(r.finish(), 'win');
+  const none = make();
+  assert.ok(run(none, DUEL.seconds + DUEL.golden + .2).includes('end')); assert.equal(none.finish(), 'draw');
 });

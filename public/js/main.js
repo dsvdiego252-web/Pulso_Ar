@@ -13,6 +13,8 @@ import { Lobby } from './lobby.js';
 import { cleanCode } from './net.js';
 import { Scan } from './scan.js';
 import { Solo } from './solo.js';
+import { Series } from './series.js';
+import { hush, primeVoice, say } from './voice.js';
 import * as hud from './hud.js';
 import * as stage from './stage.js';
 
@@ -20,7 +22,8 @@ const arena = $('arena'), detector = new Detector(), field = new Field();
 const view = { w: 1, h: 1, aimX: 0, aimY: 0, held: false };
 let state = 'home', game = null, mode = null, useCamera = false, gyro = false;
 let scoped = 0, zoom = 0, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
-let duelEnd = null, scan = null;
+let series = null, called = null, rest = 0, linkDown = false, scan = null;
+let duelField = null;
 const best = () => Number(store.get('pulsoBest', 0)) || 0;
 
 const p = (...parts) => el('p', {}, ...parts), b = text => el('b', { textContent: text });
@@ -34,18 +37,19 @@ function home() {
   token++;
   state = 'home';
   if (scan) { if (scan instanceof Scan) field.clear(); scan.stop(); scan = null; $('scanner').hidden = true; }
-  stopTurn();
+  stopTurn(); endSeries(); hush();
   dropGame(); closeCamera(); stopMotion(); leaveFullscreen();
   $('best').textContent = best();
   $('home').hidden = false; arena.hidden = true; closePopup(); lobby.hide();
 }
+function endSeries() { clearInterval(rest); series = called = null; linkDown = false; }
 function dropGame() { game?.dispose(); game = null; view.held = false; finger = null; }
 
 function howTo() {
   popup('Como jogar', [
     p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Nas pernas tira pouca vida, no tronco mais e na cabeça mais ainda.'),
-    p(b('Vitória'), ` · Vence quem fizer ${DUEL.limit} abates primeiro ou tiver mais abates em ${DUEL.seconds / 60} minutos. Abatido, você volta em ${DUEL.respawn} segundos.`),
-    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, munição, escudos e outras armas aparecem na tela. Mantenha na mira para pegar e toque em TROCAR para mudar de arma. Com campo, munição e escudo acabam: é preciso achar mais.'),
+    p(b('Vitória'), ` · Melhor de ${DUEL.rounds} rodadas. Vence a rodada quem fizer ${DUEL.limit} abates primeiro ou tiver mais em ${DUEL.seconds} segundos. Se empatar, vale o ponto de ouro: o próximo abate decide. Abatido, você volta em ${DUEL.respawn} segundos.`),
+    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, munição, escudos e outras armas aparecem na tela. Mantenha na mira para pegar e toque em TROCAR para mudar de arma. Com campo, munição e escudo acabam: é preciso achar mais. As armas raras são anunciadas aos dois: corra para achar primeiro.'),
     p(b('Em pé ou deitado'), ' · Segure o celular como preferir e vire quando quiser. Se a tela não girar, use o botão de girar, no alto.'),
     p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A MIRA tem dois níveis: toque de novo para aproximar mais e acertar de longe.'),
     p(b('Atenção'), ' · Antes do duelo, escaneie o adversário de corpo inteiro, dos pés à cabeça: o jogo reconhece as cores da roupa e só ele leva dano. Roupas parecidas podem confundir.'),
@@ -156,7 +160,7 @@ const results = (headline, rows) => [
 // ---------- Duelo ----------
 const lobby = new Lobby({
   async prepare() {
-    unlock(); enterFullscreen();
+    unlock(); primeVoice(); enterFullscreen();
     useCamera = true; gyro = false;
     const vision = Promise.all([detector.load(), stage.loadWeapon(lobby.weapon)]).then(() => null, e => e);
     try { if (!camera.on || camera.lost) await openCamera(); } catch (e) { throw new Error(cameraMessage(e)); }
@@ -164,24 +168,25 @@ const lobby = new Lobby({
     if (failed) { console.error(failed); throw new Error('Não foi possível carregar a detecção de jogadores. Verifique a internet e tente de novo.'); }
   },
   begin(withField) {
-    dropGame(); duelEnd = null;
-    enterArena('duel');
+    endSeries();
+    series = new Series(lobby.room.host); duelField = withField ? field : null;
     if (withField) for (const key of Object.keys(WEAPONS)) stage.loadWeapon(key).catch(() => {});
-    game = new Duel(view, { room: lobby.room, detector, weapon: lobby.weapon, foe: lobby.foe, onhint: hint, field: withField ? field : null, profile: lobby.profile });
-    beginCount(withField ? 'Procure itens nos lugares escaneados!' : 'Mire no adversário e segure ATIRAR.');
+    startRound();
   },
   message(msg) {
     if (mode !== 'duel' || !game) return;
-    if (msg.t === 'end') { if (!lobby.room.host) finishDuel(msg); return; }
+    if (msg.t === 'series') { if (!lobby.room.host) followSeries(msg); return; }
     if (['play', 'count', 'lost'].includes(state)) game.receive(msg);
   },
   lost() {
+    linkDown = true;
     if (state !== 'play' && state !== 'count') return;
     state = 'lost'; game.freeze(true);
     popup('Reconectando…', p('A conexão com o adversário caiu. A partida está parada.'), [['Sair da partida', quitDuel]]);
   },
   back() {
-    if (duelEnd && lobby.room.host) { lobby.room.send(duelEnd); return; }
+    linkDown = false;
+    if (called && lobby.room.host) lobby.room.send(called); // o convidado pode ter perdido o aviso
     if (state !== 'lost') return;
     closePopup(); game.freeze(false); beginCount('Conexão restabelecida!');
   },
@@ -200,7 +205,7 @@ const lobby = new Lobby({
 
 // ---------- Escaneamento do campo e do adversário ----------
 async function startScan(next) {
-  unlock(); enterFullscreen();
+  unlock(); primeVoice(); enterFullscreen();
   const key = ++token;
   lobby.status('Abrindo a câmera…');
   try { if (!await openCamera()) return; }
@@ -230,17 +235,68 @@ function askQuit() {
   // O duelo não pausa: o adversário continua jogando.
   popup('Sair do duelo?', p('A partida continua enquanto esta janela estiver aberta.'), [['Voltar ao duelo', closePopup], ['Sair da partida', quitDuel]]);
 }
-function finishDuel(final) {
-  if (state === 'end' || state === 'home') return;
-  const outcome = game.rules.finish(final), s = game.stats();
-  if (lobby.room.host) { duelEnd = { t: 'end', ...game.rules.final }; lobby.room.send(duelEnd); }
-  state = 'end'; view.held = false; finger = null;
+function startRound(round = 1) {
+  clearInterval(rest);
+  dropGame(); hush();
+  if (round > 1) series.next(round);
+  enterArena('duel');
+  game = new Duel(view, { room: lobby.room, detector, weapon: lobby.weapon, foe: lobby.foe, onhint: hint, field: duelField, profile: lobby.profile, round });
+  showRounds();
+  beginCount(`Rodada ${round}. ` + (duelField ? 'Procure itens nos lugares escaneados!' : 'Mire no adversário e segure ATIRAR.'));
+  say(`Rodada ${round}`, 2);
+  if (series.host) call();
+}
+/** Anfitrião conta ao convidado em que pé está a disputa. */
+function call(final) { called = series.message(final); lobby.room.send(called); }
+function showRounds() {
+  for (const [id, n] of [['myRounds', series.won], ['foeRounds', series.lost]]) $(id).replaceChildren(...Array.from({ length: DUEL.wins }, (_, i) => el('i', { className: i < n ? 'on' : '' })));
+}
+/** final: abates vindos do anfitrião; sem ele, o próprio anfitrião está encerrando. */
+function endRound(final, score) {
+  if (!series || series.ended || !['play', 'count', 'lost'].includes(state)) return;
+  const outcome = game.rules.finish(final);
+  series.close(outcome, game.stats());
+  if (score) series.adopt(score); else call(game.rules.final);
+  view.held = false; finger = null;
+  if (series.over) { finishDuel(); return; }
+  state = 'between';
+  sfx.round(outcome !== 'lose');
+  say({ win: 'Rodada vencida!', lose: 'Rodada perdida', draw: 'Rodada empatada' }[outcome], 4);
+  vibrate(outcome === 'win' ? [60, 50, 120] : 200);
+  let left = DUEL.pause;
+  const next = p();
+  const tell = () => { next.textContent = linkDown ? 'Esperando a conexão voltar…' : left > 0 ? `Rodada ${series.round + 1} em ${left}…` : 'Começando…'; };
+  tell(); showRounds();
+  popup({ win: 'Rodada vencida!', lose: 'Rodada perdida', draw: 'Rodada empatada' }[outcome],
+    [el('p', { className: 'headline', textContent: `${series.won} × ${series.lost}` }), p(`Nesta rodada: ${game.rules.foe.deaths} × ${game.rules.me.deaths} em abates.`), next], [['Sair da partida', quitDuel]]);
+  $('options').firstChild.className = ''; // sem destaque, para não sair sem querer
+  clearInterval(rest);
+  rest = setInterval(() => {
+    if (!linkDown) left--;
+    tell();
+    if (left <= 0 && !linkDown && series.host) startRound(series.round + 1);
+  }, 1000);
+}
+/** Convidado segue o anfitrião, mesmo que tenha perdido algum aviso. */
+function followSeries(msg) {
+  if (!series || state === 'end' || !Number.isInteger(msg.r) || msg.r < series.round || msg.r > DUEL.rounds) return;
+  if (msg.r > series.round && !msg.live) return;
+  if (msg.live) {
+    if (msg.r === series.round) return;
+    if (!series.ended) series.close('draw', game.stats());
+    series.adopt(msg); startRound(msg.r);
+  } else endRound(msg.final ?? {}, msg);
+}
+function finishDuel() {
+  const outcome = series.outcome, s = series.totals, withField = !!duelField;
+  state = 'end'; clearInterval(rest);
   lobby.settle();
   sfx.end(outcome !== 'lose'); vibrate(outcome === 'win' ? [80, 60, 80, 60, 200] : 300);
-  popup({ win: 'Você venceu!', lose: 'Você perdeu', draw: 'Empate' }[outcome], results(`${s.kills} × ${s.deaths}`, [
-    ['Seus abates', s.kills], ['Abates de ' + game.foeName, s.deaths], ['Acertos na cabeça', s.heads], ['Precisão', s.accuracy + '%'],
-    ...(s.picks === null ? [] : [['Itens encontrados', s.picks]]),
-  ]), [['Revanche', () => { closePopup(); dropGame(); arena.hidden = true; $('home').hidden = false; state = 'home'; lobby.rematch(); }], ['Menu inicial', quitDuel]]);
+  say({ win: 'Vitória! Você venceu a partida!', lose: 'Fim de jogo. O rival venceu', draw: 'Fim de jogo. Empate' }[outcome], 5);
+  popup({ win: 'Você venceu!', lose: 'Você perdeu', draw: 'Empate' }[outcome], results(`${series.won} × ${series.lost}`, [
+    ['Seus abates', s.kills], ['Abates de ' + game.foeName, s.deaths], ['Acertos na cabeça', s.heads], ['Precisão', Math.min(100, Math.round(100 * s.hits / Math.max(1, s.shots))) + '%'],
+    ...(withField ? [['Itens encontrados', s.picks]] : []),
+  ]), [['Revanche', () => { closePopup(); endSeries(); dropGame(); arena.hidden = true; $('home').hidden = false; state = 'home'; lobby.rematch(); }], ['Menu inicial', quitDuel]]);
 }
 
 // ---------- Comandos ----------
@@ -285,7 +341,7 @@ $('duel').onclick = () => openLobby();
 $('ar').onclick = () => startSolo(true);
 $('train').onclick = () => startSolo(false);
 $('info').onclick = howTo;
-$('audioBtn').onclick = () => { toggleSound(); soundUI(); };
+$('audioBtn').onclick = () => { toggleSound(); if (!soundOn()) hush(); soundUI(); };
 addEventListener('contextmenu', e => { if (!arena.hidden) e.preventDefault(); });
 addEventListener('keydown', e => {
   if (arena.hidden) return;
@@ -329,8 +385,10 @@ function resize() {
 addEventListener('resize', resize);
 
 function paintClock() {
+  $('timer').classList.toggle('golden', !!game.golden);
   const total = mode === 'duel' ? DUEL.seconds : SOLO.seconds, left = Math.ceil(game.left);
   $('timer').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  if (game.golden) $('timer').textContent = 'OURO';
   $('timebar').style.transform = `scaleX(${game.left / total})`;
 }
 
@@ -343,7 +401,7 @@ function loop(now) {
   if (state === 'count') {
     const n = Math.ceil(countdown);
     countdown -= real;
-    if (countdown <= 0) { state = 'play'; $('count').textContent = ''; hintUntil = now + 2300; sfx.go(); }
+    if (countdown <= 0) { state = 'play'; $('count').textContent = ''; hintUntil = now + 2300; sfx.go(); if (mode === 'duel') say('Valendo!', 2); }
     else { if (n !== Math.ceil(countdown)) { $('count').textContent = Math.ceil(countdown); sfx.tick(); } return; }
   }
   // Solo limita o passo para não pular colisões; o duelo segue o tempo real, igual ao do adversário.
@@ -355,7 +413,7 @@ function loop(now) {
   hud.clearHud();
   const result = game.frame(dt, zoom);
   paintClock();
-  if (result === 'end') mode === 'duel' ? finishDuel() : finishSolo();
+  if (result === 'end') mode === 'duel' ? endRound() : finishSolo();
 }
 
 setupInstall();

@@ -8,7 +8,9 @@ Laser tag em realidade aumentada no navegador do celular. Dois jogadores se enfr
 - **Solo com câmera:** drones cercam o jogador por 60 segundos. Gire o celular para mirar.
 - **Treino:** o mesmo solo, sem câmera, tocando nos drones.
 
-No duelo há quatro armas iniciais, munição com recarga, luneta, escudo e dano por região: pernas metade, tronco normal, cabeça mais. Com o campo escaneado, munição, escudos e outras armas são achados no local, e o botão TROCAR alterna as armas.
+No duelo há quatro armas iniciais, munição com recarga, luneta, escudo e dano por região: pernas metade, tronco normal, cabeça mais. Com o campo escaneado, munição, escudos e outras armas são achados no local, e o botão TROCAR alterna as armas. As armas raras (`FIELD.rare`) são anunciadas aos dois jogadores.
+
+A partida é melhor de 3 rodadas (`series.js`): 3 abates ou 75 segundos cada, com ponto de ouro no empate. O anfitrião comanda e avisa o convidado. Os efeitos de acerto por arma ficam em `impact.js`, e o locutor (`voice.js`) usa a voz em português do próprio aparelho.
 
 O jogo funciona com o celular em pé ou deitado, e dá para virar no meio da partida. No Android, `turn.js` gira a tela pelo sensor mesmo com a rotação automática desligada; o iPhone não permite isso.
 

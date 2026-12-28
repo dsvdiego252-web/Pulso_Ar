@@ -25,6 +25,7 @@ const player = async () => {
   const p = await (await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] })).newPage();
   p.on('pageerror', e => errors.push(e.message));
   await p.addInitScript(() => { window.locks = []; screen.orientation.lock = async to => { window.locks.push(to); }; });
+  await p.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('seconds: 75', 'seconds: 600') }); });
   await p.goto(url);
   return p;
 };
