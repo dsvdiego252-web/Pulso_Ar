@@ -130,8 +130,16 @@ function picture(kind) {
 }
 /** Item escondido, flutuando sobre o lugar reconhecido. progress: quanto falta para pegar. */
 export function item(x, y, kind, { name, color, weapon }, progress, time, rare = false) {
-  const bob = Math.sin(time * 3) * 5;
-  ctx.save(); ctx.translate(x, y + bob);
+  // Marca no chão: um círculo visto de lado, com a sombra e um facho de luz subindo.
+  ctx.save(); ctx.translate(x, y + 38); ctx.scale(1, .3);
+  ctx.globalAlpha = .5; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, 44, 0, TAU); ctx.fill();
+  ctx.globalAlpha = .9; ctx.strokeStyle = color; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(0, 0, 52 + 4 * Math.sin(time * 4), 0, TAU); ctx.stroke();
+  ctx.restore();
+  const beam = ctx.createLinearGradient(0, y + 38, 0, y - 110);
+  beam.addColorStop(0, color + '66'); beam.addColorStop(1, color + '00');
+  ctx.save(); ctx.fillStyle = beam; ctx.beginPath(); ctx.moveTo(x - 50, y + 38); ctx.lineTo(x - 34, y - 110); ctx.lineTo(x + 34, y - 110); ctx.lineTo(x + 50, y + 38); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(x, y);
   if (rare) {
     ctx.scale(1.35, 1.35); ctx.save(); ctx.rotate(time * .8); ctx.fillStyle = color + '55';
     for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); ctx.beginPath(); ctx.moveTo(30, -5); ctx.lineTo(82 + 8 * Math.sin(time * 5 + i), 0); ctx.lineTo(30, 5); ctx.fill(); }
@@ -143,7 +151,7 @@ export function item(x, y, kind, { name, color, weapon }, progress, time, rare =
   if (!weapon) { ctx.fillStyle = color; ctx.fill(ICONS[kind]); }
   else if (picture(kind).naturalWidth) ctx.drawImage(picture(kind), -40, -20, 80, 40);
   if (progress) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, 42, -TAU / 4, -TAU / 4 + TAU * progress); ctx.stroke(); }
-  text(name, 0, 66, '900 15px system-ui', color);
+  text(name, 0, rare ? -58 : -50, '900 15px system-ui', color);
   ctx.restore();
 }
 

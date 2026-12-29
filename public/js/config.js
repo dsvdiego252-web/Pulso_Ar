@@ -35,13 +35,14 @@ export const FIELD = {
   near: .4, close: 3, // distância aceita: tamanho do lugar na imagem em relação ao gravado
   // Item que ninguém achou se solta do lugar e aparece na próxima cena nova que o jogador olhar.
   loose: { after: 7, every: 5, lost: 2.5 }, // segundos: até se soltar, entre aparições, e sem ver até sumir
-  hold: 1.2,          // segundos com o item na mira para pegar
+  drop: .21,          // quanto o item fica abaixo do lugar gravado, para aparecer no chão (fração do lado maior da imagem)
+  hold: .6,           // segundos com o item na mira para pegar
   life: 50, mags: 2,  // vida e pentes de cada item (arma rara recebe só 1 pente)
   reserve: 2,         // pentes no começo; acabou, só achando munição ou outra arma
   shields: 1,         // escudos no começo; os outros são achados no campo
   kinds: { life: 3, ammo: 4, shield: 3, spark: 1, ion: 1, vortex: 1, prism: 1 }, // chance de cada item
   // Arma rara: uma por vez, anunciada aos dois jogadores.
-  rare: { kinds: ['eclipse', 'nova'], first: 12, every: 25, hold: 2 },
+  rare: { kinds: ['eclipse', 'nova'], first: 12, every: 25, hold: 1 },
 };
 
 export const SOLO = {
@@ -63,6 +64,7 @@ export const DETECTOR = {
   grace: 300,         // ms: um tiro pode ser confirmado pela análise seguinte
   same: .72,          // semelhança mínima com o adversário escaneado (0 a 1): menor aceita mais, maior confunde menos
   keep: .08,          // folga de semelhança para quem já vinha sendo reconhecido
+  guess: .06,         // semelhança a mais exigida de quem aparece só em parte
   boost: 1.6,         // quanto a análise pode aproximar além do que a tela mostra, para achar quem está longe
   nearSize: .62,      // altura do alvo, em fração da imagem, para contar como "perto"
 };
@@ -73,8 +75,8 @@ export const LIMB = {
   stranger: .65,      // pedaço de pessoa perto da mira com semelhança menor que esta é de outra
   wary: 700,          // ms sem raspão depois de ver outra pessoa perto da mira
   sure: .5,           // quanto a mira precisa estar sobre pele ou roupa (0 a 1)
-  same: .8,           // quanto da roupa precisa ter as cores do adversário (0 a 1)
-  late: 1400,         // ms: resposta mais lenta que isso é descartada
+  same: .75,          // quanto da roupa precisa ter as cores do adversário (0 a 1)
+  late: 2500,         // ms: resposta mais lenta que isso é descartada
 };
 
 // Alfabeto sem letras que se confundem (I, O, Q…).

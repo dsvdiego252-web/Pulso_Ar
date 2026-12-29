@@ -25,7 +25,7 @@ export class Identity {
     const time = performance.now();
     if (!boxes.length) { if (time - this.at > 900) this.last = []; return boxes; }
     for (const b of boxes) {
-      const now = b.looks ? this.best(b.looks) : 0;
+      const now = b.looks ? Math.max(this.best(b.looks), this.best(b.guesses ?? []) - DETECTOR.guess) : 0; // hipótese de parte escondida exige mais
       b.place = { x: (b.x - .5) * crop, y: (b.y - .5) * crop, w: b.w * crop, h: b.h * crop };
       let before = null, best = .25;
       for (const old of this.last) { const o = overlap(old.place, b.place); if (o > best) { best = o; before = old; } }

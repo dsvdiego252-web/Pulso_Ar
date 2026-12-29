@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aimAt, bodyOf, headOf } from '../../public/js/aim.js';
+import { partial, aimAt, bodyOf, headOf } from '../../public/js/aim.js';
 import { nextCrop } from '../../public/js/detector.js';
 import { cleanCode, newCode } from '../../public/js/net.js';
 
@@ -42,6 +42,22 @@ test('metade de baixo do corpo são as pernas, mesmo com o corpo cortado na imag
   assert.equal(aimAt([{ x: .3, y: 0, w: .4, h: .7 }], .02).zone, 'legs');
   assert.ok(bodyOf({ x: .2, y: .1, w: .6, h: .9 }).h > 1.3);
   assert.equal(bodyOf(body), body);
+});
+test('cabeça de longe: vale com a mira um pouco acima ou ao lado', () => {
+  const far = (dx, dy) => [{ x: .47 + dx, y: .5 + dy, w: .06, h: .16 }]; // topo da cabeça em .5 + dy
+  assert.equal(aimAt(far(0, .012), .035).zone, 'head');
+  assert.equal(aimAt(far(0, .012), .001).zone, 'head'); // arma de precisão, folga mínima
+  assert.equal(aimAt(far(.012, -.01), .035).zone, 'head');
+  assert.equal(aimAt(far(0, -.06), .035).zone, 'body');
+  assert.equal(aimAt(far(0, .05), .01), null);          // bem acima: errou
+});
+test('cabeça na mira ganha de outra pessoa ao lado', () => {
+  const foe = { x: .45, y: .48, w: .1, h: .3 }, beside = { x: .51, y: .3, w: .14, h: .4 };
+  assert.equal(aimAt([beside, foe], .035).box, foe);
+});
+test('quem aparece só da cintura para cima ganha hipóteses de corpo inteiro', () => {
+  assert.equal(partial({ x: .3, y: .3, w: .2, h: .25 }).length, 4);
+  assert.equal(partial({ x: .4, y: .1, w: .2, h: .7 }).length, 0);
 });
 test('a análise se ajusta à distância da pessoa', () => {
   const far = nextCrop([{ x: .47, y: .42, w: .06, h: .16 }], 1, 1);

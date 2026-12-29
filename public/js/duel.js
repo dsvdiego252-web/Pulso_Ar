@@ -113,13 +113,17 @@ export class Duel {
   async graze(shot) {
     const { foeSeen } = this;
     if (this.rules.foe.down || !foeSeen || shot.at - foeSeen.at > LIMB.memory * 1000) return;
-    if (this.grazing) { if (shot.at - this.grazing.at < 220) this.grazing.shots.push(shot); return; } // rajada: a mesma imagem vale
+    if (this.grazing) { (shot.at - this.grazing.at < 450 ? this.grazing.shots : this.grazing.next).push(shot); return; } // rajada: a mesma imagem vale
     // Outra pessoa bem visível na mira não é o adversário.
     if (shot.at - this.strangerSeen < LIMB.wary) return;
-    const far = 1 / (this.mag ?? 1), side = Math.min(far, Math.max(far / 2.5, foeSeen.size * .6)), shots = [shot];
-    this.grazing = { at: shot.at, shots };
-    const hit = await this.limbs.check(camera.video, [side, Math.min(1, side * 1.7)], this.palette, foeSeen.light);
+    // Recorte do tamanho do corpo inteiro: apertado demais, o modelo não entende que é um braço.
+    const far = 1 / (this.mag ?? 1), side = Math.min(1, Math.max(far / 3, foeSeen.size)), shots = [shot], next = [];
+    this.grazing = { at: shot.at, shots, next };
+    const hit = await this.limbs.check(camera.video, [side, side < .8 ? Math.min(1, side * 1.4) : side * .65], this.palette, foeSeen.light);
     this.grazing = null;
+    // Tiros dados durante a análise: confere juntos, com a imagem de agora.
+    const waiting = next.filter(s => !s.done && performance.now() - s.at < LIMB.late);
+    if (waiting.length && !this.gone) { this.graze({ ...waiting[0], at: performance.now() }); this.grazing?.shots.push(...waiting.slice(1)); }
     if (this.strangerSeen > shot.at) return; // apareceu enquanto a imagem era analisada
     if (hit && !this.gone && !this.frozen) for (const s of shots) if (!s.done) { s.done = true; this.claim({ zone: 'limb', near: false }, s.weapon); }
   }
@@ -256,16 +260,19 @@ export class Duel {
   frameItems(dt, mag) {
     const r = this.rules, { w, h } = this.view, now = performance.now();
     if (this.keeper && !this.frozen && (this.keeper.tick(r.t) || r.t - this.lastList > 2)) this.listItems();
-    if (now - this.lastLook > 300) this.look();
+    if (now - this.lastLook > 200) this.look();
     const s = this.seen, { videoWidth: vw, videoHeight: vh } = camera.video;
     if (!vw) return;
     if (!s) return;
-    if (now - s.at > 700 + s.ms || !this.items.some(i => i.id === s.id)) { this.seen = null; return; }
+    if (now - s.at > 1100 + s.ms || !this.items.some(i => i.id === s.id)) { this.seen = null; return; }
     const ease = 1 - Math.exp(-dt * 9);
     s.x += (s.tx - s.x) * ease; s.y += (s.ty - s.y) * ease;
-    const fit = Math.max(w / vw, h / vh) * mag, x = w / 2 + (s.x - .5) * vw * fit, y = h / 2 + (s.y - .5) * vh * fit;
-    const centered = Math.hypot(x - w / 2, y - h / 2) < Math.min(w, h) * .3;
-    if (centered && !r.down && !this.frozen) s.held += dt; else s.held = Math.max(0, s.held - dt);
+    const fit = Math.max(w / vw, h / vh) * mag, x = w / 2 + (s.x - .5) * vw * fit, floor = h / 2 + (s.y - .5) * vh * fit + FIELD.drop * Math.max(vw, vh) * fit;
+    // No chão, abaixo do lugar gravado, mas sempre à vista: acima da arma e dos botões.
+    const y = Math.min(h * .64, Math.max(h * .45, floor));
+    // Basta o item estar na frente, sem precisar pôr a mira em cima.
+    const ahead = Math.abs(x - w / 2) < w * .36;
+    if (ahead && !r.down && !this.frozen) s.held += dt; else s.held = Math.max(0, s.held - dt * .5);
     const rare = isRare(s.kind), hold = rare ? FIELD.rare.hold : FIELD.hold;
     hud.item(x, y, s.kind, ITEMS[s.kind], Math.min(1, s.held / hold), r.t, rare);
     if (s.held < hold || r.t - this.asked < .6) return;
@@ -307,7 +314,8 @@ export class Duel {
     if (r.t - this.lastReport > 1) this.report();
 
     const mag = this.mag = 1 + zoom * (this.view.zoomLevel - 1);
-    this.detector.feed(camera.video, mag, true);
+    // Enquanto confere um braço, a detecção espera um pouco: as duas juntas ficam lentas.
+    if (!this.grazing || performance.now() - this.grazing.at > 500) this.detector.feed(camera.video, mag, true);
     view.aimX = w / 2; view.aimY = h / 2;
 
     // Pessoas detectadas, convertidas do quadrado analisado para a tela.

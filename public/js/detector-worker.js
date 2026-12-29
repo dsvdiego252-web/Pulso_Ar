@@ -2,7 +2,7 @@
 import './local-only.js';
 import { FilesetResolver, ObjectDetector } from '../vendor/mediapipe-1.5.0/vision_bundle.js';
 import { describe } from './appearance.js';
-import { bodies } from './aim.js';
+import { bodies, partial } from './aim.js';
 import { DETECTOR } from './config.js';
 
 let detector, ctx;
@@ -15,7 +15,8 @@ function looks(bitmap, boxes) {
   let light = 0, n = 0;
   for (let i = 0; i < data.length; i += 404) { light += data[i] + data[i + 1] + data[i + 2]; n += 3; }
   for (const b of boxes) b.light = light / n;
-  for (const b of boxes) b.looks = bodies(b).map(q => describe(data, size, size, { x: q.x * size, y: q.y * size, w: q.w * size, h: q.h * size }, light / n));
+  const look = q => describe(data, size, size, { x: q.x * size, y: q.y * size, w: q.w * size, h: q.h * size }, light / n);
+  for (const b of boxes) { b.looks = bodies(b).map(look); b.guesses = partial(b).map(look); }
 }
 
 onmessage = async ({ data }) => {
