@@ -117,7 +117,7 @@ export class DuelRules {
   pick(kind) {
     if (this.over || this.down) return false;
     if (kind === 'life') this.me.hp = Math.min(DUEL.hp, this.me.hp + FIELD.life);
-    else if (kind === 'ammo') { this.reserve += FIELD.mags; if (!this.ammo && !this.reloading) this.reload(); }
+    else if (kind === 'ammo') { this.reserve += this.weapon.item ? 1 : FIELD.mags; if (!this.ammo && !this.reloading) this.reload(); }
     else if (kind === 'shield') this.shields++;
     else if (Object.hasOwn(this.bag, kind)) this.bag[kind].reserve++;
     else if (Object.hasOwn(WEAPONS, kind)) {
@@ -138,15 +138,16 @@ export class DuelRules {
     if (this.shielded) return { result: 'shield' };
     if (this.t < this.me.immuneUntil) return { result: 'immune' };
     const w = this.foeWeapon, head = zone === 'head';
-    const damage = Math.round((near ? w.near : w.far) * (zone === 'head' ? w.head : zone === 'legs' ? LEGS : 1));
-    const part = { zone: zone === 'legs' ? 'legs' : head ? 'head' : 'body', head, w: this.foeWeaponKey };
+    const part = ['head', 'legs', 'limb'].includes(zone) ? zone : 'body';
+    const damage = Math.round((near ? w.near : w.far) * (zone === 'head' ? w.head : part === 'legs' || part === 'limb' ? LEGS : 1));
+    const info = { zone: part, head, w: this.foeWeaponKey };
     this.me.hp = Math.max(0, this.me.hp - damage);
-    if (this.me.hp > 0) return { result: 'hit', damage, ...part };
+    if (this.me.hp > 0) return { result: 'hit', damage, ...info };
     this.me.deaths++;
     this.me.backAt = this.t + DUEL.respawn;
     this.me.shieldUntil = 0;
     this.equip();
-    return { result: 'down', damage, ...part };
+    return { result: 'down', damage, ...info };
   }
 
   /** Resposta do adversário a um tiro meu. */

@@ -19,13 +19,13 @@ export const DUEL = {
 // item: só aparece escondida no campo. Toda arma achada vale até o jogador ser abatido.
 export const WEAPONS = {
   spark:   { name: 'Faísca',    info: 'Leve, recarga rápida',  near: 17, far: 17, head: 2, interval: .27, mag: 12, reload: 1.1, zooms: [1.8, 3.2], tolerance: .035, spread: 0, auto: false },
-  ion:     { name: 'Íon',       info: 'Rajadas de três',       near: 11, far: 11, head: 2, interval: .09, burst: 3, pause: .4, mag: 24, reload: 1.7, zooms: [1.8, 3.2], tolerance: .03, spread: 0, auto: true },
-  vortex:  { name: 'Vórtice',   info: 'Devastadora de perto',  near: 34, far: 9, head: 1.6, interval: .75, mag: 6, reload: 2, zooms: [1.4, 2.5], tolerance: .11, spread: 22, auto: false },
-  prism:   { name: 'Prisma',    info: 'Longe, forte e lenta',  near: 40, far: 40, head: 2.5, interval: 1.1, mag: 4, reload: 2.4, zooms: [2.6, 5], tolerance: .008, spread: 0, auto: false },
+  ion:     { name: 'Íon',       info: 'Rajadas de três',       near: 12, far: 12, head: 2, interval: .09, burst: 3, pause: .4, mag: 24, reload: 1.7, zooms: [1.8, 3.2], tolerance: .03, spread: 0, auto: true },
+  vortex:  { name: 'Vórtice',   info: 'Devastadora de perto',  near: 34, far: 9, head: 1.6, interval: .6, mag: 6, reload: 2, zooms: [1.4, 2.5], tolerance: .11, spread: 22, auto: false },
+  prism:   { name: 'Prisma',    info: 'Longe, forte e lenta',  near: 34, far: 40, head: 2.5, interval: 1.1, mag: 4, reload: 2.4, zooms: [2.6, 5], tolerance: .008, spread: 0, auto: false },
   eclipse: { name: 'Eclipse',   info: 'Achada no campo',       near: 50, far: 36, head: 1.5, interval: .7, mag: 8, reload: 2.2, zooms: [1.6, 3], tolerance: .1, spread: 20, auto: false, item: true },
-  nova:    { name: 'Supernova', info: 'Achada no campo',       near: 60, far: 60, head: 1.5, interval: 1.2, mag: 5, reload: 2.6, zooms: [1.8, 3.2], tolerance: .15, spread: 32, auto: false, item: true },
+  nova:    { name: 'Supernova', info: 'Achada no campo',       near: 60, far: 60, head: 1.5, interval: .9, mag: 5, reload: 2.6, zooms: [1.8, 3.2], tolerance: .15, spread: 32, auto: false, item: true },
 };
-export const LEGS = .5;       // parte do dano que vale nas pernas
+export const LEGS = .5;       // parte do dano que vale nas pernas e em um braço à mostra
 export const BASIC = 'spark'; // usada quando a arma pedida não existe
 
 export const FIELD = {
@@ -36,7 +36,7 @@ export const FIELD = {
   // Item que ninguém achou se solta do lugar e aparece na próxima cena nova que o jogador olhar.
   loose: { after: 7, every: 5, lost: 2.5 }, // segundos: até se soltar, entre aparições, e sem ver até sumir
   hold: 1.2,          // segundos com o item na mira para pegar
-  life: 50, mags: 2,  // vida e pentes de cada item
+  life: 50, mags: 2,  // vida e pentes de cada item (arma rara recebe só 1 pente)
   reserve: 2,         // pentes no começo; acabou, só achando munição ou outra arma
   shields: 1,         // escudos no começo; os outros são achados no campo
   kinds: { life: 3, ammo: 4, shield: 3, spark: 1, ion: 1, vortex: 1, prism: 1 }, // chance de cada item
@@ -67,9 +67,18 @@ export const DETECTOR = {
   nearSize: .62,      // altura do alvo, em fração da imagem, para contar como "perto"
 };
 
+// Tiro em parte do corpo à mostra, com o resto escondido.
+export const LIMB = {
+  memory: 15,         // segundos desde que o adversário foi visto; depois disso, não procura mais
+  stranger: .5,       // pessoa na mira com semelhança menor que esta é outra pessoa
+  sure: .5,           // quanto a mira precisa estar sobre pele ou roupa (0 a 1)
+  same: .8,           // quanto da roupa precisa ter as cores do adversário (0 a 1)
+  late: 1400,         // ms: resposta mais lenta que isso é descartada
+};
+
 // Alfabeto sem letras que se confundem (I, O, Q…).
 export const ROOM = { prefix: 'pulso-ar-v3-', alphabet: 'ABCDEFGHJKLMNPRSTUVWXYZ', length: 5 };
-export const VERSION = 9; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
+export const VERSION = 10; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
 // Servidores públicos de mensagens usados quando a ligação direta não abre. Ao mudar, ajuste a CSP
 // em index.html e vercel.json.
 export const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];

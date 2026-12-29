@@ -5,6 +5,7 @@ import { sfx, soundOn, toggleSound, unlock } from './audio.js';
 import { camera, closeCamera, hasMotion, keepAwake, openCamera, startMotion, stopMotion } from './camera.js';
 import { Detector } from './detector.js';
 import { Duel } from './duel.js';
+import { Limbs } from './limbs.js';
 import { Field } from './field.js';
 import { setupInstall } from './install.js';
 import { PersonScan } from './person-scan.js';
@@ -19,6 +20,7 @@ import * as hud from './hud.js';
 import * as stage from './stage.js';
 
 const arena = $('arena'), detector = new Detector(), field = new Field();
+const limbs = new Limbs();
 const view = { w: 1, h: 1, aimX: 0, aimY: 0, held: false };
 let state = 'home', game = null, mode = null, useCamera = false, gyro = false;
 let scoped = 0, zoom = 0, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
@@ -47,7 +49,7 @@ function dropGame() { game?.dispose(); game = null; view.held = false; finger = 
 
 function howTo() {
   popup('Como jogar', [
-    p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Nas pernas tira pouca vida, no tronco mais e na cabeça mais ainda.'),
+    p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e toque em ATIRAR a cada tiro; com a Íon, dá para segurar. Nas pernas ou em um braço à mostra tira pouca vida, no tronco mais e na cabeça mais ainda.'),
     p(b('Vitória'), ` · Melhor de ${DUEL.rounds} rodadas. Vence a rodada quem fizer ${DUEL.limit} abates primeiro ou tiver mais em ${DUEL.seconds} segundos. Se empatar, vale o ponto de ouro: o próximo abate decide. Abatido, você volta em ${DUEL.respawn} segundos.`),
     p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, munição, escudos e outras armas aparecem na tela. Mantenha na mira para pegar e toque em TROCAR para mudar de arma. Com campo, munição e escudo acabam: é preciso achar mais. As armas raras são anunciadas aos dois: corra para achar primeiro. O que ninguém acha muda de lugar: ande e olhe em volta.'),
     p(b('Em pé ou deitado'), ' · Segure o celular como preferir e vire quando quiser. Se a tela não girar, use o botão de girar, no alto.'),
@@ -165,6 +167,7 @@ const lobby = new Lobby({
     const vision = Promise.all([detector.load(), stage.loadWeapon(lobby.weapon)]).then(() => null, e => e);
     try { if (!camera.on || camera.lost) await openCamera(); } catch (e) { throw new Error(cameraMessage(e)); }
     const failed = await vision;
+    limbs.load(); // em segundo plano: não atrasa a partida
     if (failed) { console.error(failed); throw new Error('Não foi possível carregar a detecção de jogadores. Verifique a internet e tente de novo.'); }
   },
   begin(withField) {
@@ -175,6 +178,7 @@ const lobby = new Lobby({
   },
   message(msg) {
     if (mode !== 'duel' || !game) return;
+    if (msg.t === 'again') { if (state === 'end') { again(`${game.foeName} quer revanche!`); sfx.found(); vibrate(60); } return; }
     if (msg.t === 'series') { if (!lobby.room.host) followSeries(msg); return; }
     if (['play', 'count', 'lost'].includes(state)) game.receive(msg);
   },
@@ -192,6 +196,8 @@ const lobby = new Lobby({
   },
   gone(reason) {
     if (state === 'home') return;
+    // No resultado, a tela fica: só a revanche deixa de valer.
+    if (state === 'end') { again(`${game?.foeName ?? 'O adversário'} saiu da sala.`); $('options').firstChild.disabled = true; return; }
     home(); popup('Fim do duelo', p(reason), [['Menu inicial', closePopup]]);
   },
   left() {
@@ -240,9 +246,9 @@ function startRound(round = 1) {
   dropGame(); hush();
   if (round > 1) series.next(round);
   enterArena('duel');
-  game = new Duel(view, { room: lobby.room, detector, weapon: lobby.weapon, foe: lobby.foe, onhint: hint, field: duelField, profile: lobby.profile, round });
+  game = new Duel(view, { room: lobby.room, detector, limbs, weapon: lobby.weapon, foe: lobby.foe, onhint: hint, field: duelField, profile: lobby.profile, round });
   showRounds();
-  beginCount(`Rodada ${round}. ` + (duelField ? 'Ande e olhe em volta para achar itens!' : 'Mire no adversário e segure ATIRAR.'));
+  beginCount(`Rodada ${round}. ` + (duelField ? 'Ande e olhe em volta para achar itens!' : 'Mire no adversário e ' + (WEAPONS[lobby.weapon].auto ? 'segure' : 'toque em') + ' ATIRAR.'));
   say(`Rodada ${round}`, 2);
   if (series.host) call();
 }
@@ -287,6 +293,12 @@ function followSeries(msg) {
     series.adopt(msg); startRound(msg.r);
   } else endRound(msg.final ?? {}, msg);
 }
+/** Recado sobre a revanche na tela de resultado. */
+function again(text) {
+  let note = $('again');
+  if (!note) $('desc').append(note = el('p', { id: 'again' }));
+  note.textContent = text;
+}
 function finishDuel() {
   const outcome = series.outcome, s = series.totals, withField = !!duelField;
   state = 'end'; clearInterval(rest);
@@ -296,7 +308,7 @@ function finishDuel() {
   popup({ win: 'Você venceu!', lose: 'Você perdeu', draw: 'Empate' }[outcome], results(`${series.won} × ${series.lost}`, [
     ['Seus abates', s.kills], ['Abates de ' + game.foeName, s.deaths], ['Acertos na cabeça', s.heads], ['Precisão', Math.min(100, Math.round(100 * s.hits / Math.max(1, s.shots))) + '%'],
     ...(withField ? [['Itens encontrados', s.picks]] : []),
-  ]), [['Revanche', () => { closePopup(); endSeries(); dropGame(); arena.hidden = true; $('home').hidden = false; state = 'home'; lobby.rematch(); }], ['Menu inicial', quitDuel]]);
+  ]), [['Revanche', () => { closePopup(); endSeries(); dropGame(); arena.hidden = true; $('home').hidden = false; state = 'home'; lobby.room.send({ t: 'again' }); lobby.rematch(); }], ['Menu inicial', quitDuel]]);
 }
 
 // ---------- Comandos ----------

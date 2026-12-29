@@ -79,7 +79,8 @@ try {
   if (process.env.ARMAS) for (const p of [ana, beto]) await p.waitForFunction(() => window.spoken.some(s => /(Eclipse|Supernova) no campo/.test(s)), null, { timeout: 15000 });
   // Troca de arma: pega uma e volta para a primeira.
   assert.ok(await ana.locator('#swap').isVisible());
-  assert.ok(!process.env.ARMAS || await ana.locator('#swap').isEnabled());
+  // O sorteio pode dar um pente da arma que ela já tem: espera a primeira arma diferente.
+  if (process.env.ARMAS) await ana.waitForFunction(() => !document.getElementById('swap').disabled, null, { timeout: 45000 });
   if (await ana.locator('#swap').isEnabled()) {
     const src = () => ana.getAttribute('#swapImg', 'src'), before = await src();
     await ana.click('#swap');

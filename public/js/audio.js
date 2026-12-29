@@ -78,7 +78,7 @@ export const sfx = {
   last() { tone(880, 860, .09, .12, 'square'); },
   round(good) { (good ? [523, 659, 784] : [440, 370, 294]).forEach((f, i) => setTimeout(() => tone(f, f, .28, .14), i * 150)); },
   blocked() { tone(700, 420, .22, .1, 'sine'); },
-  hurt() { tone(135, 27, .45, .34); hiss(700, .25, .2); },
+  hurt() { tone(135, 27, .45, .34); tone(70, 38, .35, .5, 'sine'); hiss(700, .25, .2); },
   boom() { tone(154, 27, .32, .24); hiss(1800, .35, .2); },
   tick() { tone(480, 300, .1); },
   go() { tone(550, 980, .23); },

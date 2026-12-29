@@ -14,6 +14,7 @@ function looks(bitmap, boxes) {
   const { data } = ctx.getImageData(0, 0, size, size);
   let light = 0, n = 0;
   for (let i = 0; i < data.length; i += 404) { light += data[i] + data[i + 1] + data[i + 2]; n += 3; }
+  for (const b of boxes) b.light = light / n;
   for (const b of boxes) b.looks = bodies(b).map(q => describe(data, size, size, { x: q.x * size, y: q.y * size, w: q.w * size, h: q.h * size }, light / n));
 }
 

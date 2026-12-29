@@ -159,6 +159,7 @@ button:disabled{opacity:.55;cursor:default}
 @keyframes spin{to{transform:rotate(1turn)}}
 #downed{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;background:#3b0416b8;text-align:center;pointer-events:none}
 #downed b{font:italic 1000 46px system-ui;color:#ff8094}
+#downBy{margin:4px 16px 14px;font:800 17px/1.35 system-ui;color:#fff}
 #downed strong{font:900 88px/1.1 system-ui}
 #arena.solo #scope{margin-bottom:6px}
 #hud{z-index:1}
@@ -237,3 +238,4 @@ h2{font-size:25px;margin:6px 0}
 #scoreline #myRounds i.on{background:var(--lime);border-color:var(--lime)}
 #scoreline #foeRounds i.on{background:#ff5f77;border-color:#ff5f77}
 #timer.golden{color:#ffd23e;border-color:#ffd23e}
+#again{margin-top:12px;font-weight:900;color:var(--lime)}

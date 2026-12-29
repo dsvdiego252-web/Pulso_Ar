@@ -4,7 +4,7 @@ Laser tag em realidade aumentada no navegador do celular. Dois jogadores se enfr
 
 ## Modos
 
-- **Duelo 1 contra 1:** um jogador cria a sala, o outro entra pelo QR, pelo link ou pelo código. Vence quem fizer 5 abates primeiro ou tiver mais em 3 minutos.
+- **Duelo 1 contra 1:** um jogador cria a sala, o outro entra pelo QR, pelo link ou pelo código. Melhor de 3 rodadas: vence a rodada quem fizer 3 abates primeiro ou tiver mais em 75 segundos.
 - **Solo com câmera:** drones cercam o jogador por 60 segundos. Gire o celular para mirar.
 - **Treino:** o mesmo solo, sem câmera, tocando nos drones.
 
@@ -54,6 +54,8 @@ Abra http://localhost:5173. No celular, a câmera só funciona em endereço **ht
 
 **Quem é o adversário.** Antes do duelo, cada um escaneia o outro por quatro lados (`person-scan.js`). `appearance.js` resume as cores por faixa do corpo, sem usar o rosto nem guardar imagem, e `identity.js` decide qual pessoa vale como alvo. O resumo fica só no aparelho e some ao sair da sala. `DETECTOR.same` ajusta o rigor. Em vídeos reais de rua, com a luz alterada, o limiar 0,72 aceitou a pessoa certa em 92% dos quadros e outra pessoa em 6%. Roupas parecidas ainda confundem. O escaneamento exige o corpo inteiro: com o corpo cortado, o acerto medido caía de 93% para 34%. Quando a borda da imagem corta alguém na partida, `aim.js` estima a altura que falta, e `detector.js` aproxima ou afasta a área analisada conforme a distância.
 
+**Parte do corpo à mostra.** A detecção de pessoas não vê um braço sozinho. Quando um tiro sai sem alvo, `limbs.js` separa pele e roupa do fundo em volta da mira e confere as cores com o adversário escaneado. Vale como tiro de raspão, com metade do dano, e só até 15 segundos depois de ele ter sido visto. Pele sozinha não diz de quem é. Os ajustes ficam em `LIMB`, no `config.js`.
+
 **Campo de batalha (protótipo).** Quem cria a sala pode escanear o local. `places.js` guarda de 4 a 15 lugares como pontos marcantes da imagem (FAST + BRIEF, conferidos por geometria), sem mapa 3D. O resumo numérico vai ao outro celular (`field.js`); fotos e vídeo não são guardados nem enviados. O anfitrião sorteia e entrega os itens (`items.js`). O reconhecimento só funciona perto do ponto e do ângulo filmados; por isso, um item que ninguém acha se solta (`Loose`, em `places.js`) e aparece na próxima cena nova que um jogador olhar. Os ajustes ficam em `FIELD`, no `config.js`. Com campo, munição e escudos são limitados. Não reconhece paredes lisas, mudanças fortes de luz nem ângulos muito diferentes do gravado.
 
 **Privacidade.** As imagens da câmera nunca saem do aparelho. A política de segurança da página (em `index.html` e `vercel.json`) só libera conexões com o próprio site e com os servidores da sala, e `local-only.js` bloqueia a telemetria da biblioteca de visão.
@@ -78,4 +80,4 @@ pip install bpy && python scripts/export-drone.py
 
 `public/vendor` é gerado por `npm run vendor` a partir das versões do `package.json`. Ao trocar uma versão, atualize também o nome do arquivo nos `import`.
 
-Terceiros: three.js, PeerJS e qrcode-generator (MIT); MediaPipe Tasks e EfficientDet-Lite0 (Apache 2.0).
+Terceiros: three.js, PeerJS e qrcode-generator (MIT); MediaPipe Tasks, EfficientDet-Lite0 e Selfie Multiclass (Apache 2.0).

@@ -97,6 +97,7 @@ try {
   for (let i = 0; i < 8 && await num(ana, '#myKills') < 1; i++) { await ana.locator('#fire').click(); await ana.waitForTimeout(1300); }
   assert.equal(await num(ana, '#myKills'), 1, 'Ana deveria ter 1 abate');
   await beto.waitForSelector('#downed:not([hidden])');
+  assert.match(await beto.textContent('#downBy'), /Prisma (na cabeça|no tronco|nas pernas) · −\d+/);
   await shot(beto, '5-abatido'); await shot(ana, '6-abate');
   assert.equal(await num(beto, '#foeKills'), 1);
   assert.equal(await num(ana, '#hp'), 100);
@@ -134,8 +135,8 @@ try {
   const spoken = await ana.evaluate(() => window.spoken);
   for (const line of ['Rodada 1', 'Valendo!', 'Adversário abatido!', 'Rodada vencida!', 'Rodada 2', 'Vitória! Você venceu a partida!']) assert.ok(spoken.includes(line), line + ' / ' + spoken);
   await shot(ana, '8-vitoria');
-  await ana.getByText('Revanche').click(); await ana.click('#ready');
-  await beto.getByText('Revanche').click(); await beto.click('#ready');
+  await ana.getByRole('button', { name: 'Revanche' }).click(); await beto.waitForFunction(() => document.getElementById('again')?.textContent.includes('quer revanche')); await shot(beto, '8b-revanche'); await ana.click('#ready');
+  await beto.getByRole('button', { name: 'Revanche' }).click(); await beto.click('#ready');
   await Promise.all([ana, beto].map(p => p.waitForSelector('#arena:not([hidden])')));
   assert.equal(await num(ana, '#myKills'), 0);
 

@@ -25,4 +25,11 @@ export function popup(title, content, actions) {
 }
 export const closePopup = () => { $('overlay').hidden = true; };
 
-export const vibrate = pattern => { try { navigator.vibrate?.(pattern); } catch { /* sem suporte */ } };
+let strongUntil = 0;
+/** strong: tomar tiro. Enquanto dura, as vibrações leves (como a do próprio disparo) não o interrompem. */
+export function vibrate(pattern, strong = false) {
+  const now = performance.now();
+  if (!strong && now < strongUntil) return;
+  if (strong) strongUntil = now + [pattern].flat().reduce((a, b) => a + b, 0);
+  try { navigator.vibrate?.(pattern); } catch { /* sem suporte: iPhone */ }
+}

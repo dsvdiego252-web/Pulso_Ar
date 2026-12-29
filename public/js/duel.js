@@ -1,6 +1,7 @@
 // Modo duelo: liga as regras à câmera, à detecção de pessoas, à rede e à tela.
-import { DETECTOR, FIELD, WEAPONS } from './config.js';
+import { DETECTOR, FIELD, LIMB, WEAPONS } from './config.js';
 import { Identity } from './identity.js';
+import { paletteOf } from './appearance.js';
 import { cleanItems, isRare, ItemKeeper, ITEMS } from './items.js';
 import { LOOKS } from './arsenal.js';
 import { bodyFlash, drawImpacts, impact } from './impact.js';
@@ -14,14 +15,17 @@ import { recoil } from './solo.js';
 import * as hud from './hud.js';
 import * as stage from './stage.js';
 
+const WHERE = { head: 'na cabeça', body: 'no tronco', legs: 'nas pernas', limb: 'de raspão' };
 const ZONES = { head: 'CABEÇA', body: 'TRONCO', legs: 'PERNAS' };
 
 export class Duel {
-  constructor(view, { room, detector, weapon, foe, onhint, field = null, profile = null, round = 1 }) {
-    Object.assign(this, { view, room, detector, onhint, field, round, foeName: foe.name });
+  constructor(view, { room, detector, limbs, weapon, foe, onhint, field = null, profile = null, round = 1 }) {
+    Object.assign(this, { view, room, detector, limbs, onhint, field, round, foeName: foe.name });
     this.hitAt = -5; this.hitColor = '#fff'; this.said = new Set(); this.beat = 0;
     this.rules = new DuelRules({ host: room.host, weapon, foeWeapon: foe.weapon, field: !!field });
     this.identity = new Identity(profile);
+    this.palette = paletteOf(profile);
+    this.foeSeen = null;     // última vez que o adversário apareceu: { at, size, light }
     this.keeper = field && room.host ? new ItemKeeper(field.count) : null;
     this.items = []; this.seen = null; this.lastLook = 0; this.lastList = -10;
     this.asked = -10; this.given = new Map(); this.taken = new Set();
@@ -77,7 +81,9 @@ export class Duel {
     const target = this.aim();
     if (target) this.claim(target);
     else {
-      this.pending.push(performance.now()); // a análise pode estar atrasada em relação à tela
+      const shot = { at: performance.now() };
+      this.pending.push(shot); // a análise pode estar atrasada em relação à tela
+      this.graze(shot);
       if (this.detector.fresh && this.target(this.detector.boxes)) hud.label(w / 2, h * .43, 'NÃO RECONHECIDO', '#ffffffb0');
     }
     this.show();
@@ -88,11 +94,32 @@ export class Duel {
     this.identity.judge(this.detector.boxes, this.detector.crop);
     const now = performance.now(), at = this.detector.at;
     const waiting = this.pending;
-    this.pending = waiting.filter(shot => at < shot && now - shot < DETECTOR.grace + this.detector.ms);
-    const ripe = waiting.filter(shot => at >= shot && at - shot < DETECTOR.grace);
+    this.remember(now);
+    this.pending = waiting.filter(s => !s.done && at < s.at && now - s.at < DETECTOR.grace + this.detector.ms);
+    const ripe = waiting.filter(s => !s.done && at >= s.at && at - s.at < DETECTOR.grace);
     if (!ripe.length) return;
     const target = this.target();
-    if (target) for (const _ of ripe) this.claim(target);
+    if (target) for (const shot of ripe) { shot.done = true; this.claim(target); }
+  }
+
+  remember(now) {
+    const b = this.detector.boxes.find(b => b.foe);
+    if (b) this.foeSeen = { at: now, size: Math.max(b.h, b.w * 2) * this.detector.crop, light: b.light ?? 110 };
+  }
+
+  /** Tiro sem alvo: o adversário pode estar escondido, com só um braço ou uma perna à mostra. */
+  async graze(shot) {
+    const { foeSeen, detector } = this;
+    if (this.rules.foe.down || !foeSeen || shot.at - foeSeen.at > LIMB.memory * 1000) return;
+    if (this.grazing) { if (shot.at - this.grazing.at < 220) this.grazing.shots.push(shot); return; } // rajada: a mesma imagem vale
+    // Outra pessoa bem visível na mira não é o adversário.
+    const other = detector.fresh && this.palette && aimAt(detector.boxes.filter(b => !b.foe), 0, detector.crop)?.box;
+    if (other && other.score < LIMB.stranger) return;
+    const far = 1 / (this.mag ?? 1), side = Math.min(far, Math.max(far / 2.5, foeSeen.size * .6)), shots = [shot];
+    this.grazing = { at: shot.at, shots };
+    const hit = await this.limbs.check(camera.video, [side, Math.min(1, side * 1.7)], this.palette, foeSeen.light);
+    this.grazing = null;
+    if (hit && !this.gone && !this.frozen) for (const s of shots) if (!s.done) { s.done = true; this.claim({ zone: 'limb', near: false }); }
   }
 
   claim({ zone, near }) { this.send({ t: 'hit', zone, near, w: this.weaponKey }); }
@@ -120,18 +147,17 @@ export class Duel {
       this.send({ t: 'ack', ...ack });
       if (ack.damage) {
         this.damageAt = r.t; this.damage = ack.damage;
-        sfx.hurt(); vibrate(ack.result === 'down' ? [200, 80, 200] : [60, 40, 60]);
-        if (ack.result === 'down') { this.view.held = false; this.pending = []; sfx.boom(); say('Você foi abatido', 3); }
-      } else if (ack.result === 'shield') sfx.blocked();
+        sfx.hurt(); vibrate(ack.result === 'down' ? [350, 90, 350] : [140 + ack.damage * 4], true); this.shake(ack.result === 'down');
+        if (ack.result === 'down') { $('downBy').textContent = `${this.foeName} · ${WEAPONS[ack.w].name} ${WHERE[ack.zone]} · −${ack.damage}`; this.view.held = false; this.pending = []; sfx.boom(); say('Você foi abatido', 3); }
+      } else if (ack.result === 'shield') { sfx.blocked(); vibrate(50, true); }
       this.report(); this.show();
     } else if (msg.t === 'ack') {
       r.confirm(msg);
       const y = h * .43;
       if (msg.result === 'hit' || msg.result === 'down') {
         const damage = Math.round(Number(msg.damage)) || 0;
-        const legs = msg.zone === 'legs';
         hud.marker(msg.head ? '#ffd23e' : '#ffffff', msg.result === 'down');
-        hud.label(w / 2 + 44, y, (msg.head ? 'CABEÇA ' : legs ? 'PERNAS ' : '') + '−' + damage, msg.head ? '#ffd23e' : legs ? '#d5c8ff' : '#ceff4a');
+        hud.label(w / 2 + 44, y, ({ head: 'CABEÇA ', legs: 'PERNAS ', limb: 'RASPÃO ' }[msg.zone] ?? '') + '−' + damage, msg.head ? '#ffd23e' : msg.zone === 'body' ? '#ceff4a' : '#d5c8ff');
         const kind = Object.hasOwn(LOOKS, msg.w) ? msg.w : this.weaponKey, size = this.foeSize();
         impact(w / 2, h / 2, kind, size, !!msg.head);
         this.hitAt = r.t; this.hitColor = LOOKS[kind].color;
@@ -168,6 +194,12 @@ export class Duel {
     });
   }
   rivalGot(kind) { const { name } = WEAPONS[kind]; this.onhint(`Cuidado! ${this.foeName} pegou a ${name}.`, 3.5); sfx.charge(); say(`Cuidado! O rival pegou a ${name}`, 2); }
+  /** A tela treme ao tomar tiro: no iPhone, que não deixa o navegador vibrar, é o que avisa junto com o som grave. */
+  shake(hard) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const d = hard ? 14 : 8, move = [0, -d, d * .8, -d * .5, d * .3, 0].map((x, i) => ({ transform: `translate(${x}px, ${i % 2 ? d * .4 : 0}px)` }));
+    $('arena').animate(move, { duration: hard ? 420 : 240 });
+  }
   /** Tamanho do adversário na tela, para o efeito combinar com a distância. */
   foeSize() { return Math.min(1.7, Math.max(.55, (this.foeBox?.h ?? 300) / 380)); }
 
