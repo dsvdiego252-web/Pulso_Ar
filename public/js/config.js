@@ -34,15 +34,17 @@ export const FIELD = {
   every: 12,          // segundos para repor um item pego
   near: .4, close: 3, // distância aceita: tamanho do lugar na imagem em relação ao gravado
   // Item que ninguém achou se solta do lugar e aparece na próxima cena nova que o jogador olhar.
-  loose: { after: 7, every: 5, lost: 2.5 }, // segundos: até se soltar, entre aparições, e sem ver até sumir
-  drop: .21,          // quanto o item fica abaixo do lugar gravado, para aparecer no chão (fração do lado maior da imagem)
-  hold: .6,           // segundos com o item na mira para pegar
+  loose: { after: 7, every: 5, aside: [.5, .95] }, // segundos até se soltar e entre aparições; quanto fica para o lado de onde o jogador olha (radianos)
+  keep: 9,            // segundos que o item fica no chão sem o lugar ser reconhecido de novo
+  calm: 2,            // segundos sem combate antes de um item novo aparecer
+  ground: { distance: 2.2, eye: 1.35, box: .3 }, // metros: distância do item, altura do celular e tamanho da caixa
+  focal: .77,         // distância focal da câmera em relação ao lado maior da imagem
   life: 50, mags: 2,  // vida e pentes de cada item (arma rara recebe só 1 pente)
   reserve: 2,         // pentes no começo; acabou, só achando munição ou outra arma
   shields: 1,         // escudos no começo; os outros são achados no campo
   kinds: { life: 3, ammo: 4, shield: 3, spark: 1, ion: 1, vortex: 1, prism: 1 }, // chance de cada item
   // Arma rara: uma por vez, anunciada aos dois jogadores.
-  rare: { kinds: ['eclipse', 'nova'], first: 12, every: 25, hold: 1 },
+  rare: { kinds: ['eclipse', 'nova'], first: 12, every: 25 },
 };
 
 export const SOLO = {
@@ -71,12 +73,15 @@ export const DETECTOR = {
 
 // Tiro em parte do corpo à mostra, com o resto escondido.
 export const LIMB = {
-  memory: 15,         // segundos desde que o adversário foi visto; depois disso, não procura mais
+  memory: 30,         // segundos desde que o adversário foi visto; depois disso, não procura mais
   stranger: .65,      // pedaço de pessoa perto da mira com semelhança menor que esta é de outra
   wary: 700,          // ms sem raspão depois de ver outra pessoa perto da mira
-  sure: .5,           // quanto a mira precisa estar sobre pele ou roupa (0 a 1)
-  same: .75,          // quanto da roupa precisa ter as cores do adversário (0 a 1)
-  late: 2500,         // ms: resposta mais lenta que isso é descartada
+  sure: .3,           // quanto a mira precisa estar sobre pele ou roupa (0 a 1)
+  slack: 16,          // folga em volta da mira, em pontos de uma imagem de 256
+  same: .7,           // quanto da roupa precisa ter as cores do adversário (0 a 1)
+  hold: 700,          // ms que um braço visto continua valendo depois da resposta
+  wait: 1500,         // ms que um tiro espera a confirmação
+  gap: 250,           // ms de descanso entre uma procura e outra
 };
 
 // Alfabeto sem letras que se confundem (I, O, Q…).

@@ -1,4 +1,4 @@
-// Parte do corpo à mostra: separa pele, cabelo e roupa do fundo em volta da mira. É pesado, então só roda quando há um tiro sem alvo.
+// Parte do corpo à mostra: separa pele, cabelo e roupa do fundo em volta da mira. É pesado, então só roda com o adversário escondido.
 import './local-only.js';
 import { FilesetResolver, ImageSegmenter } from '../vendor/mediapipe-1.5.0/vision_bundle.js';
 import { limbAt } from './appearance.js';
@@ -8,7 +8,7 @@ function analyse(bitmap, palette, light) {
   const size = 256;
   ctx ??= new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
   ctx.drawImage(bitmap, 0, 0, size, size);
-  let found = null;
+  let found = false;
   segmenter.segment(ctx.canvas, ({ confidenceMasks: m }) => {
     const [, hair, body, face, cloth] = m.map(k => k.getAsFloat32Array());
     found = limbAt({ rgba: ctx.getImageData(0, 0, size, size).data, size, hair, body, face, cloth }, palette, light);
@@ -30,8 +30,7 @@ onmessage = async ({ data }) => {
     return;
   }
   let hit = false;
-  // Primeiro bem de perto; se não achar, abre um pouco mais.
-  try { for (const b of data.bitmaps) hit ||= analyse(b, data.palette, data.light); } catch (e) { console.warn('Parte do corpo:', e); }
-  for (const b of data.bitmaps) b.close();
+  try { hit = analyse(data.bitmap, data.palette, data.light); } catch (e) { console.warn('Parte do corpo:', e); }
+  data.bitmap.close();
   postMessage({ hit });
 };

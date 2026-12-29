@@ -3,7 +3,7 @@ import { clamp } from './dom.js';
 
 const video = document.querySelector('video');
 const rad = Math.PI / 180;
-let stream = null, token = 0, wake = null, pose = null, origin = null, listening = false;
+let stream = null, token = 0, wake = null, pose = null, origin = null, angles = null, listening = false;
 
 export const camera = {
   video,
@@ -47,6 +47,7 @@ export async function keepAwake() {
 function sensor(e) {
   if (e.alpha == null || e.beta == null || e.gamma == null) return;
   const a = e.alpha * rad, b = e.beta * rad, g = e.gamma * rad;
+  angles = { a, b, g };
   const x = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g);
   const y = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g);
   pose = { yaw: Math.atan2(x, y), pitch: Math.asin(clamp(-Math.cos(b) * Math.cos(g), -1, 1)) };
@@ -67,7 +68,9 @@ export async function hasMotion() {
   for (let i = 0; i < 20 && !pose; i++) await new Promise(r => setTimeout(r, 50));
   return !!pose;
 }
-export function stopMotion() { removeEventListener('deviceorientation', sensor); listening = false; pose = origin = null; }
+export function stopMotion() { removeEventListener('deviceorientation', sensor); listening = false; pose = origin = angles = null; }
+/** Ângulos do aparelho e giro da tela, em radianos; null sem sensor. */
+export const attitude = () => angles && { ...angles, screen: (screen.orientation?.angle ?? window.orientation ?? 0) * rad };
 export function centerMotion() { origin = pose; }
 
 /** Giro desde o centro: yaw positivo para a direita, pitch positivo para cima. */

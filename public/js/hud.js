@@ -129,31 +129,40 @@ function picture(kind) {
   return pictures[kind];
 }
 /** Item escondido, flutuando sobre o lugar reconhecido. progress: quanto falta para pegar. */
-export function item(x, y, kind, { name, color, weapon }, progress, time, rare = false) {
-  // Marca no chão: um círculo visto de lado, com a sombra e um facho de luz subindo.
-  ctx.save(); ctx.translate(x, y + 38); ctx.scale(1, .3);
-  ctx.globalAlpha = .5; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(0, 0, 44, 0, TAU); ctx.fill();
-  ctx.globalAlpha = .9; ctx.strokeStyle = color; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.arc(0, 0, 52 + 4 * Math.sin(time * 4), 0, TAU); ctx.stroke();
-  ctx.restore();
-  const beam = ctx.createLinearGradient(0, y + 38, 0, y - 110);
-  beam.addColorStop(0, color + '66'); beam.addColorStop(1, color + '00');
-  ctx.save(); ctx.fillStyle = beam; ctx.beginPath(); ctx.moveTo(x - 50, y + 38); ctx.lineTo(x - 34, y - 110); ctx.lineTo(x + 34, y - 110); ctx.lineTo(x + 50, y + 38); ctx.fill(); ctx.restore();
-  ctx.save(); ctx.translate(x, y);
-  if (rare) {
-    ctx.scale(1.35, 1.35); ctx.save(); ctx.rotate(time * .8); ctx.fillStyle = color + '55';
-    for (let i = 0; i < 8; i++) { ctx.rotate(TAU / 8); ctx.beginPath(); ctx.moveTo(30, -5); ctx.lineTo(82 + 8 * Math.sin(time * 5 + i), 0); ctx.lineTo(30, 5); ctx.fill(); }
+const path = (points, x, y, f) => { ctx.beginPath(); for (const p of points) ctx.lineTo(x + p.x * f, y + p.y * f); ctx.closePath(); };
+/** Caixa apoiada no chão. x, y: centro da tela; f: distância focal em pixels; box: vem de ground.js. */
+export function crate(x, y, f, { faces, ring, centre, size }, kind, { name, color, weapon }, { time, rare, aimed, fade }) {
+  ctx.save(); ctx.globalAlpha = fade; ctx.lineJoin = 'round';
+  // Sombra e círculo pintados no chão, com a mesma perspectiva da caixa.
+  path(ring, x, y, f); ctx.fillStyle = '#00000080'; ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = aimed ? 5 : 2.5; ctx.globalAlpha = fade * (aimed ? 1 : .5 + .3 * Math.sin(time * 4)); ctx.stroke();
+  ctx.globalAlpha = fade;
+  for (const { points, shade } of faces) {
+    path(points, x, y, f);
+    ctx.fillStyle = rare ? '#2a1140' : '#1c2136'; ctx.fill();
+    ctx.fillStyle = `rgba(255,255,255,${(shade - .5) * .28})`; ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.stroke();
+    // Desenho colado na face: de 40 por 40 unidades, inclinado como ela.
+    const [a, b, , d] = points;
+    ctx.save();
+    ctx.transform((b.x - a.x) * f / 40, (b.y - a.y) * f / 40, (d.x - a.x) * f / 40, (d.y - a.y) * f / 40, x + (a.x + (b.x - a.x + d.x - a.x) / 2) * f, y + (a.y + (b.y - a.y + d.y - a.y) / 2) * f);
+    ctx.globalAlpha = fade * (.45 + shade * .55);
+    if (!weapon) { ctx.scale(.8, .8); ctx.fillStyle = color; ctx.fill(ICONS[kind]); }
+    else if (picture(kind).naturalWidth) ctx.drawImage(picture(kind), -18, -9, 36, 18);
     ctx.restore();
   }
-  ctx.globalAlpha = .5; glow(0, 0, 78, color); ctx.globalAlpha = 1;
-  ctx.fillStyle = '#120c26e6'; ctx.strokeStyle = color; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.fill(); ctx.stroke();
-  if (!weapon) { ctx.fillStyle = color; ctx.fill(ICONS[kind]); }
-  else if (picture(kind).naturalWidth) ctx.drawImage(picture(kind), -40, -20, 80, 40);
-  if (progress) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, 42, -TAU / 4, -TAU / 4 + TAU * progress); ctx.stroke(); }
-  text(name, 0, rare ? -58 : -50, '900 15px system-ui', color);
+  if (aimed) text(name, x + centre.x * f, y + (centre.y - size) * f - 12, '900 15px system-ui', color);
   ctx.restore();
 }
+/** Seta na beirada: o item está fora da tela, para aquele lado. */
+export function pointer(dx, dy, color) {
+  const a = Math.atan2(dy, dx), x = w / 2 + Math.cos(a) * w * .36, y = h / 2 + Math.sin(a) * h * .2;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = color; ctx.strokeStyle = '#120c26'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-9, -13); ctx.lineTo(-3, 0); ctx.lineTo(-9, 13); ctx.closePath(); ctx.stroke(); ctx.fill();
+  ctx.restore();
+}
+export const tag = (x, y, message) => text(message, x, y, '900 13px system-ui', '#ff5f77');
 
 export function warnDrone(x, y, r) {
   ctx.save(); ctx.strokeStyle = '#ff3a54'; ctx.lineWidth = 3; ctx.shadowColor = '#c8002b'; ctx.shadowBlur = 6;

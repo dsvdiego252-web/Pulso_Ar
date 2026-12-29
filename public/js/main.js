@@ -55,7 +55,7 @@ function howTo() {
   popup('Como jogar', [
     p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e toque em ATIRAR a cada tiro; com a Íon, dá para segurar. Nas pernas ou em um braço à mostra tira pouca vida, no tronco mais e na cabeça mais ainda.'),
     p(b('Vitória'), ` · Melhor de ${DUEL.rounds} rodadas. Vence a rodada quem fizer ${DUEL.limit} abates primeiro ou tiver mais em ${DUEL.seconds} segundos. Se empatar, vale o ponto de ouro: o próximo abate decide. Abatido, você volta em ${DUEL.respawn} segundos.`),
-    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, munição, escudos e outras armas aparecem na tela. Os itens ficam no chão: vire-se para eles por um instante para pegar e toque em TROCAR para mudar de arma. Com campo, munição e escudo acabam: é preciso achar mais. As armas raras são anunciadas aos dois: corra para achar primeiro. O que ninguém acha muda de lugar: ande e olhe em volta.'),
+    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: aparecem vida, munição, escudos e outras armas. Eles ficam em caixas no chão: siga a seta, ponha a mira na caixa e toque no botão da mão para pegar. Toque em TROCAR para mudar de arma. Com campo, munição e escudo acabam: é preciso achar mais. As armas raras são anunciadas aos dois: corra para achar primeiro. O que ninguém acha muda de lugar: ande e olhe em volta.'),
     p(b('Em pé ou deitado'), ' · Segure o celular como preferir e vire quando quiser. Se a tela não girar, use o botão de girar, no alto.'),
     p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A MIRA tem dois níveis: toque de novo para aproximar mais e acertar de longe.'),
     p(b('Atenção'), ' · Antes do duelo, escaneie o adversário de corpo inteiro, dos pés à cabeça: o jogo reconhece as cores da roupa e só ele leva dano. Roupas parecidas podem confundir.'),
@@ -166,7 +166,9 @@ const results = (headline, rows) => [
 // ---------- Duelo ----------
 const lobby = new Lobby({
   async prepare() {
-    unlock(); primeVoice(); enterFullscreen();
+    unlock(); primeVoice();
+    if (field.count) startMotion(); // os itens ficam presos ao chão; só vale dentro do toque, antes da tela cheia
+    enterFullscreen();
     useCamera = true; gyro = false;
     const vision = Promise.all([detector.load(), stage.loadWeapon(lobby.weapon)]).then(() => null, e => e);
     try { if (!camera.on || camera.lost) await openCamera(); } catch (e) { throw new Error(cameraMessage(e)); }
@@ -245,7 +247,7 @@ function openLobby(code) { unlock(); lobby.show(code); }
 function quitDuel() { lobby.reset(); home(); }
 function askQuit() {
   // O duelo não pausa: o adversário continua jogando.
-  popup('Sair do duelo?', p('A partida continua enquanto esta janela estiver aberta.'), [['Voltar ao duelo', closePopup], ['Sair da partida', quitDuel]]);
+  popup('Sair do duelo?', [p('A partida continua enquanto esta janela estiver aberta.'), el('small', { textContent: `Tiro em braço à mostra: ${limbs.status}.` })], [['Voltar ao duelo', closePopup], ['Sair da partida', quitDuel]]);
 }
 function startRound(round = 1) {
   clearInterval(rest);
@@ -351,6 +353,7 @@ for (const type of ['pointerup', 'pointercancel', 'blur']) {
 $('scope').onpointerdown = () => { if (canAct()) nextScope(); };
 $('reload').onpointerdown = () => { if (canAct()) game.reload?.(); };
 $('shield').onpointerdown = () => { if (canAct()) game.shield?.(); };
+$('grab').onpointerdown = e => { e.preventDefault(); if (canAct()) game.grab?.(); };
 $('swap').onpointerdown = () => { if (canAct() && game.swap) { game.swap(); setScope(scoped, true); } };
 $('turn').onclick = async () => { if (!await turnNow()) hint(/iPhone|iPad/.test(navigator.userAgent) ? 'Vire o celular. Se a tela não girar, desligue o bloqueio de rotação na Central de Controle.' : 'Vire o celular e ligue a rotação automática do aparelho.', 5); };
 $('align').onclick = () => { if (game?.center) { game.center(); hint('Mira centralizada', 1); } };
@@ -370,6 +373,7 @@ addEventListener('keydown', e => {
   if (k === 'm' && !e.repeat) nextScope();
   if (k === 'r') game.reload?.();
   if (k === 'e') game.shield?.();
+  if (k === 'e') game.grab?.();
   if (k === 'q' && game.swap) { game.swap(); setScope(scoped, true); }
   if (e.code === 'Space') { e.preventDefault(); if (game.press && !e.repeat) game.press(); else game.fire(); }
 });

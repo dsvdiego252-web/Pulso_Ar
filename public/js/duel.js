@@ -8,7 +8,8 @@ import { bodyFlash, drawImpacts, impact } from './impact.js';
 import { say } from './voice.js';
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
-import { camera } from './camera.js';
+import { attitude, camera } from './camera.js';
+import { axes, bearing, crate, LEVEL, turnBy } from './ground.js';
 import { aimAt, strangerAt } from './aim.js';
 import { DuelRules } from './duel-rules.js';
 import { recoil } from './solo.js';
@@ -16,6 +17,7 @@ import * as hud from './hud.js';
 import * as stage from './stage.js';
 
 const WHERE = { head: 'na cabeça', body: 'no tronco', legs: 'nas pernas', limb: 'de raspão' };
+const LIMB_HIT = { zone: 'limb', near: false };
 const ZONES = { head: 'CABEÇA', body: 'TRONCO', legs: 'PERNAS' };
 
 export class Duel {
@@ -26,12 +28,13 @@ export class Duel {
     this.identity = new Identity(profile);
     this.palette = paletteOf(profile);
     this.strangerSeen = -Infinity;
+    this.limb = { at: -Infinity, until: 0, next: 0, turn: 0 }; // última vez que um braço ou uma perna esteve na mira
     this.foeSeen = null;     // última vez que o adversário apareceu: { at, size, light }
     this.keeper = field && room.host ? new ItemKeeper(field.count) : null;
     this.items = []; this.seen = null; this.lastLook = 0; this.lastList = -10;
     this.asked = -10; this.given = new Map(); this.taken = new Set();
     this.picks = 0;
-    this.since = new Map(); this.loose = null; this.looseAt = this.looseSeen = this.rareTry = 0; // itens soltos
+    this.since = new Map(); this.loose = null; this.looseAt = this.rareTry = 0; this.grabbing = null; // itens soltos
     field?.ask('release', { all: true }).catch(() => {});
     this.frozen = false;     // conexão caiu: relógio parado
     this.pending = [];       // tiros à espera da próxima análise da câmera
@@ -83,8 +86,8 @@ export class Duel {
     if (target) this.claim(target);
     else {
       const shot = { at: performance.now(), weapon: this.weaponKey };
-      this.pending.push(shot); // a análise pode estar atrasada em relação à tela
-      this.graze(shot);
+      if (performance.now() < this.limb.until) this.claim(LIMB_HIT);
+      else { this.pending.push(shot); this.limb.next = 0; } // a análise pode estar atrasada em relação à tela
       if (this.detector.fresh && this.target(this.detector.boxes)) hud.label(w / 2, h * .43, 'NÃO RECONHECIDO', '#ffffffb0');
     }
     this.show();
@@ -96,7 +99,7 @@ export class Duel {
     const now = performance.now(), at = this.detector.at;
     const waiting = this.pending;
     this.remember(now);
-    this.pending = waiting.filter(s => !s.done && at < s.at && now - s.at < DETECTOR.grace + this.detector.ms);
+    this.pending = waiting.filter(s => !s.done && now - s.at < LIMB.wait + this.limbs.ms); // ainda pode ser um braço
     const ripe = waiting.filter(s => !s.done && at >= s.at && at - s.at < DETECTOR.grace);
     if (!ripe.length) return;
     const target = this.target();
@@ -109,23 +112,24 @@ export class Duel {
     if (b) this.foeSeen = { at: now, size: Math.max(b.h, b.w * 2) * this.detector.crop, light: b.light ?? 110 };
   }
 
-  /** Tiro sem alvo: o adversário pode estar escondido, com só um braço ou uma perna à mostra. */
-  async graze(shot) {
-    const { foeSeen } = this;
-    if (this.rules.foe.down || !foeSeen || shot.at - foeSeen.at > LIMB.memory * 1000) return;
-    if (this.grazing) { (shot.at - this.grazing.at < 450 ? this.grazing.shots : this.grazing.next).push(shot); return; } // rajada: a mesma imagem vale
+  /**
+   * Adversário escondido: enquanto não há ninguém inteiro na mira, procura sem parar um braço, uma perna ou outra parte dele.
+   * Cada olhada usa um recorte de tamanho diferente, porque a distância exata não é conhecida.
+   */
+  async seek() {
+    const { foeSeen, limb } = this, start = performance.now();
+    if (limb.busy || start < limb.next || this.frozen || this.rules.down || this.rules.foe.down || !foeSeen || start - foeSeen.at > LIMB.memory * 1000) return;
     // Outra pessoa bem visível na mira não é o adversário.
-    if (shot.at - this.strangerSeen < LIMB.wary) return;
-    // Recorte do tamanho do corpo inteiro: apertado demais, o modelo não entende que é um braço.
-    const far = 1 / (this.mag ?? 1), side = Math.min(1, Math.max(far / 3, foeSeen.size)), shots = [shot], next = [];
-    this.grazing = { at: shot.at, shots, next };
-    const hit = await this.limbs.check(camera.video, [side, side < .8 ? Math.min(1, side * 1.4) : side * .65], this.palette, foeSeen.light);
-    this.grazing = null;
-    // Tiros dados durante a análise: confere juntos, com a imagem de agora.
-    const waiting = next.filter(s => !s.done && performance.now() - s.at < LIMB.late);
-    if (waiting.length && !this.gone) { this.graze({ ...waiting[0], at: performance.now() }); this.grazing?.shots.push(...waiting.slice(1)); }
-    if (this.strangerSeen > shot.at) return; // apareceu enquanto a imagem era analisada
-    if (hit && !this.gone && !this.frozen) for (const s of shots) if (!s.done) { s.done = true; this.claim({ zone: 'limb', near: false }, s.weapon); }
+    if (start - this.strangerSeen < LIMB.wary || this.aim()) return;
+    limb.busy = true;
+    const far = 1 / (this.mag ?? 1), side = Math.max(far / 3, foeSeen.size) * [1, .65, 1.4][limb.turn++ % 3];
+    const seen = await this.limbs.check(camera.video, Math.min(1, side), this.palette, foeSeen.light);
+    const now = performance.now();
+    limb.busy = false;
+    limb.next = now + (this.pending.length ? 0 : Math.max(LIMB.gap, seen?.ms ?? 0));
+    if (!seen?.hit || this.gone || this.frozen || this.strangerSeen > start - LIMB.wary) return;
+    limb.until = now + LIMB.hold;
+    for (const s of this.pending) if (!s.done && start - s.at < LIMB.wait) { s.done = true; this.claim(LIMB_HIT, s.weapon); }
   }
 
   /** weapon: a arma do disparo, que pode já ter sido trocada quando a confirmação chega. */
@@ -218,6 +222,7 @@ export class Duel {
     this.items = this.items.filter(i => i.id !== id);
     this.seen = null;
     if (this.loose?.id === id) this.release();
+    $('grab').hidden = true;
     const had = !!this.rules.bag[kind];
     if (!this.rules.pick(kind)) return;
     this.picks++;
@@ -227,10 +232,16 @@ export class Duel {
     this.report(); this.show();
   }
 
+  /** Sem combate nos últimos instantes: item novo não atrapalha a mira. */
+  get calm() {
+    const { t } = this.rules, { calm } = FIELD;
+    return t - this.lastShot > calm && t - this.damageAt > calm && !this.detector.boxes.length && !(performance.now() - this.foeSeen?.at < calm * 1000);
+  }
+
   /** Item há mais tempo no campo sem ninguém achar; a arma rara passa na frente. */
   stray() {
     const { after, every } = FIELD.loose, t = this.rules.t;
-    if (this.rules.down || t - this.looseAt < every || this.detector.boxes.length) return null;
+    if (this.rules.down || t - this.looseAt < every || this.seen || !this.calm) return null;
     const old = this.items.filter(i => t - (this.since.get(i.id) ?? t) > after), rare = old.find(i => isRare(i.kind));
     // Cada jogador começa por uma ponta da lista, para não disputarem sempre o mesmo item. A rara é dos dois.
     return rare && this.rareTry++ % 2 === 0 ? rare : old.filter(i => i !== rare).at(this.keeper ? 0 : -1) ?? rare ?? null;
@@ -238,6 +249,7 @@ export class Duel {
 
   async look() {
     this.lastLook = performance.now();
+    const { cam, lens } = this;
     for (const { id } of this.items) if (!this.since.has(id)) this.since.set(id, this.rules.t);
     const stray = this.loose ? null : this.stray();
     const hit = await this.field.see('look', camera.video, { want: this.items.map(i => i.place), near: FIELD.near, close: FIELD.close, drop: !!stray, views: 8 });
@@ -248,37 +260,63 @@ export class Duel {
       if (hit.loose.fresh) { this.loose = stray; this.looseAt = this.rules.t; }
       item = this.items.find(i => i.id === this.loose?.id); at = hit.loose;
     }
-    if (hit.loose && item) this.looseSeen = now;
-    // Outro jogador pegou, ou o item solto ficou para trás.
-    if (this.loose && (!this.items.some(i => i.id === this.loose.id) || now - this.looseSeen > FIELD.loose.lost * 1000)) { this.release(); this.looseAt -= FIELD.loose.every - 1.5; }
     if (!item) return;
-    if (this.seen?.id !== item.id) { this.seen = { ...item, held: 0, x: at.x, y: at.y }; sfx.found(); vibrate(35); }
-    Object.assign(this.seen, { tx: at.x, ty: at.y, at: now, ms: hit.ms });
+    // Rumo do lugar visto, com a câmera como estava quando a imagem foi tirada.
+    const { videoWidth: vw, videoHeight: vh } = camera.video, loose = at === hit.loose, long = Math.max(vw, vh) * FIELD.focal;
+    if (loose && at.fresh) { const [a, b] = FIELD.loose.aside; this.aside = lens ? (a + Math.random() * (b - a)) * (Math.random() < .5 ? -1 : 1) : 0; }
+    const yaw = bearing(cam, (at.x - .5) * vw / long, (at.y - .5) * vh / long) + (loose ? this.aside : 0);
+    if (this.seen?.id !== item.id) {
+      // Um item por vez, e nunca de repente no meio do combate.
+      if (this.seen?.shown || !this.calm) { if (loose) this.release(); return; }
+      this.seen = { ...item, yaw, loose, born: now }; sfx.found(); vibrate(35);
+    }
+    Object.assign(this.seen, { to: yaw, at: now });
   }
   release() { this.loose = null; this.looseAt = this.rules.t; this.field.ask('release').catch(() => {}); }
 
+  /** Itens no chão: pega quem mira na caixa e toca no botão da mão. */
   frameItems(dt, mag) {
-    const r = this.rules, { w, h } = this.view, now = performance.now();
+    const r = this.rules, { w, h } = this.view, now = performance.now(), angles = attitude();
     if (this.keeper && !this.frozen && (this.keeper.tick(r.t) || r.t - this.lastList > 2)) this.listItems();
+    this.lens = !!angles; this.cam = angles ? axes(angles, angles.screen) : LEVEL;
     if (now - this.lastLook > 200) this.look();
-    const s = this.seen, { videoWidth: vw, videoHeight: vh } = camera.video;
-    if (!vw) return;
-    if (!s) return;
-    if (now - s.at > 1100 + s.ms || !this.items.some(i => i.id === s.id)) { this.seen = null; return; }
-    const ease = 1 - Math.exp(-dt * 9);
-    s.x += (s.tx - s.x) * ease; s.y += (s.ty - s.y) * ease;
-    const fit = Math.max(w / vw, h / vh) * mag, x = w / 2 + (s.x - .5) * vw * fit, floor = h / 2 + (s.y - .5) * vh * fit + FIELD.drop * Math.max(vw, vh) * fit;
-    // No chão, abaixo do lugar gravado, mas sempre à vista: acima da arma e dos botões.
-    const y = Math.min(h * .64, Math.max(h * .45, floor));
-    // Basta o item estar na frente, sem precisar pôr a mira em cima.
-    const ahead = Math.abs(x - w / 2) < w * .36;
-    if (ahead && !r.down && !this.frozen) s.held += dt; else s.held = Math.max(0, s.held - dt * .5);
-    const rare = isRare(s.kind), hold = rare ? FIELD.rare.hold : FIELD.hold;
-    hud.item(x, y, s.kind, ITEMS[s.kind], Math.min(1, s.held / hold), r.t, rare);
-    if (s.held < hold || r.t - this.asked < .6) return;
-    this.asked = r.t;
-    if (!this.keeper) { this.send({ t: 'take', id: s.id }); return; }
-    const { id } = s, kind = this.keeper.take(id, r.t);
+    let s = this.seen;
+    const { videoWidth: vw, videoHeight: vh } = camera.video;
+    if (s && (!this.items.some(i => i.id === s.id) || now - s.at > (s.shown ? 2 : 1) * FIELD.keep * 1000)) {
+      if (s.loose) this.release();
+      s = this.seen = null;
+    }
+    let aimed = false;
+    if (s && vw) {
+      s.yaw += turnBy(s.yaw, s.to) * (1 - Math.exp(-dt * (this.lens ? 2 : 9)));
+      const f = FIELD.focal * Math.max(vw, vh) * Math.max(w / vw, h / vh) * mag, box = crate(this.cam, s.yaw), c = box.centre;
+      const x = c ? c.x * f : box.side * w, y = c ? c.y * f : h * .2;
+      s.shown = !!c && Math.abs(x) < w / 2 && Math.abs(y) < h / 2;
+      if (s.shown) {
+        // Sem sensor a altura é suposta: basta a caixa estar à frente.
+        const reach = Math.max(56, box.size * f * .75) * (s.aimed ? 1.3 : 1);
+        aimed = !r.down && !this.frozen && (this.lens ? Math.hypot(x, y) < reach : Math.abs(x) < w * .25);
+        hud.crate(w / 2, h / 2, f, box, s.kind, ITEMS[s.kind], { time: r.t, rare: isRare(s.kind), aimed, fade: Math.min(1, (now - s.born) / 600) });
+      } else if (!r.down) hud.pointer(x, y, ITEMS[s.kind].color);
+      s.aimed = aimed;
+    }
+    $('grab').hidden = !aimed;
+    const g = this.grabbing;
+    if (g && (r.t > g.until || r.down || !this.items.some(i => i.id === g.id))) this.grabbing = null;
+    else if (g && r.t - this.asked > .6 && !this.frozen) this.request(g.id);
+  }
+
+  grab() {
+    const s = this.seen;
+    if (!s?.aimed || this.frozen || this.rules.down) return;
+    vibrate(20);
+    this.grabbing = { id: s.id, until: this.rules.t + 2.5 }; // o convidado repete o pedido se a resposta se perder
+    this.request(s.id);
+  }
+  request(id) {
+    this.asked = this.rules.t;
+    if (!this.keeper) { this.send({ t: 'take', id }); return; }
+    const kind = this.keeper.take(id, this.rules.t);
     this.listItems();
     if (kind && isRare(kind)) this.send({ t: 'lostrare', kind });
     if (kind) this.collect(id, kind);
@@ -314,8 +352,8 @@ export class Duel {
     if (r.t - this.lastReport > 1) this.report();
 
     const mag = this.mag = 1 + zoom * (this.view.zoomLevel - 1);
-    // Enquanto confere um braço, a detecção espera um pouco: as duas juntas ficam lentas.
-    if (!this.grazing || performance.now() - this.grazing.at > 500) this.detector.feed(camera.video, mag, true);
+    this.seek();
+    this.detector.feed(camera.video, mag, true);
     view.aimX = w / 2; view.aimY = h / 2;
 
     // Pessoas detectadas, convertidas do quadrado analisado para a tela.
@@ -336,7 +374,9 @@ export class Duel {
     drawImpacts(hud.ctx, dt);
     hud.drawEffects(dt, muzzle);
     hud.damageFlash(r.t - this.damageAt, this.damage);
-    if (!r.down) hud.reticle(w / 2, h / 2, !!target, zoom, r.weapon.spread);
+    const limb = !target && performance.now() < this.limb.until;
+    if (limb && !r.down) hud.tag(w / 2, h / 2 - 46, 'RASPÃO NA MIRA');
+    if (!r.down) hud.reticle(w / 2, h / 2, !!target || limb, zoom, r.weapon.spread);
 
     $('downed').hidden = !r.down;
     if (r.down) $('backIn').textContent = Math.ceil(r.me.backAt - r.t);
@@ -361,6 +401,6 @@ export class Duel {
 return { kills: r.foe.deaths, deaths: r.me.deaths, picks: this.picks, heads: r.heads, hits: r.hits, shots: r.shots };
   }
 
-  dispose() { this.gone = true; this.detector.onresult = null; }
+  dispose() { this.gone = true; $('grab').hidden = true; this.detector.onresult = null; }
 }
 

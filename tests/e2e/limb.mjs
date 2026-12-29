@@ -26,7 +26,7 @@ const player = async () => {
   const p = await (await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, serviceWorkers: 'block', permissions: ['camera'] })).newPage();
   p.on('pageerror', e => errors.push(e.message));
   await p.addInitScript(() => { window.locks = []; window.buzz = []; navigator.vibrate = v => { window.buzz.push([v].flat()); return true; }; screen.orientation.lock = async to => { window.locks.push(to); }; });
-  await p.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('seconds: 75', 'seconds: 600').replace('memory: 15', 'memory: 90').replace('limit: 3', 'limit: 1').replace('wins: 2', 'wins: 1') }); });
+  await p.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('seconds: 75', 'seconds: 600').replace('memory: 30', 'memory: 90').replace('limit: 3', 'limit: 1').replace('wins: 2', 'wins: 1') }); });
   await p.route('**/js/limbs.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('this.ready = true;', 'this.ready = window.limbsReady = true;') }); });
   await p.goto(url);
   return p;

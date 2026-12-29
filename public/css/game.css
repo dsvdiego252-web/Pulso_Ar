@@ -250,3 +250,6 @@ h2{font-size:25px;margin:6px 0}
 #pose span{font-size:14px;color:#cfc8ee}
 #lobby .step i,#lobby .panel b i{transform:none;margin-left:0;box-shadow:none}
 #waiting:has(#match[hidden])~#fieldBox b i{display:none}
+#controls #grab{width:78px;height:78px;min-height:78px;background:#fff;color:#120c26;border:3px solid var(--lime);font-size:11px;font-weight:900;gap:0;animation:call .5s ease-in-out infinite alternate}
+#grab svg{width:34px;height:34px}
+@media(max-height:500px) and (orientation:landscape){#arena.landscape #grab{width:66px;height:66px;min-height:66px}}

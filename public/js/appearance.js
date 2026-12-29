@@ -73,25 +73,29 @@ export function paletteOf(profile) {
  * cabelo, pele do corpo, rosto ou roupa. A roupa precisa ter as cores dele; pele sozinha não diz de quem é e vale.
  * Sem palette (jogo sem escanear), qualquer pessoa vale.
  */
-export function limbAt({ rgba, size, hair, body, face, cloth }, palette, light) {
-  const mid = size / 2, at = i => hair[i] + body[i] + face[i] + cloth[i];
+export function limbAt(image, palette, light) {
+  const { sure, skin, clothes, same } = limbLook(image, palette, light);
+  if (sure < LIMB.sure) return false;
+  if (!palette) return true;
+  return clothes < 20 || skin > clothes * 2 ? skin >= 20 : same >= LIMB.same;
+}
+
+/** Medidas em volta da mira: certeza de haver gente (0 a 1), pontos de pele e de roupa, e quanto da roupa tem as cores do adversário (0 a 1). */
+export function limbLook({ rgba, size, hair, body, face, cloth }, palette, light) {
+  const mid = size / 2, at = i => hair[i] + body[i] + face[i] + cloth[i], { slack } = LIMB;
   let sure = 0;
-  for (let v = -12; v <= 12; v += 4) for (let u = -12; u <= 12; u += 4) {
+  for (let v = -slack; v <= slack; v += 4) for (let u = -slack; u <= slack; u += 4) {
     let sum = 0;
     for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) sum += at((mid + v + y) * size + mid + u + x);
     sure = Math.max(sure, sum / 25);
   }
-  if (sure < LIMB.sure) return false;
-  if (!palette) return true;
   const sum = new Float32Array(BINS), gain = 110 / Math.max(40, light), reach = Math.round(size * .16);
-  let clothes = 0, skin = 0;
+  let clothes = 0, skin = 0, same = 0;
   for (let y = mid - reach; y <= mid + reach; y += 2) for (let x = mid - reach; x <= mid + reach; x += 2) {
     const i = y * size + x;
-    if (cloth[i] > .5) { const k = i * 4, r = rgba[k], g = rgba[k + 1], b = rgba[k + 2], l = (r + g + b) / 3; tally(sum, r, g, b, l, gain, l + 25); clothes++; }
-    else if (body[i] + face[i] > .5) skin++;
+    if (cloth[i] > LIMB.sure) { const k = i * 4, r = rgba[k], g = rgba[k + 1], b = rgba[k + 2], l = (r + g + b) / 3; tally(sum, r, g, b, l, gain, l + 25); clothes++; }
+    else if (body[i] + face[i] > LIMB.sure) skin++;
   }
-  if (clothes < 20 || skin > clothes * 2) return skin >= 20;
-  let same = 0;
-  for (let c = 0; c < BINS; c++) same += sum[c] / clothes * Math.min(1, palette[c] / .08);
-  return same >= LIMB.same;
+  if (palette && clothes) for (let c = 0; c < BINS; c++) same += sum[c] / clothes * Math.min(1, palette[c] / .08);
+  return { sure, skin, clothes, same };
 }

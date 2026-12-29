@@ -29,7 +29,7 @@ const errors = [], pages = [], started = Date.now();
 const url = `http://localhost:${PORT}/?sinal=localhost:${SIGNAL}` + (process.env.VIA === 'rele' ? `&rele=localhost:${RELAY}` : '');
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${film}`, '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 async function player(name) {
-  const page = await (await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] })).newPage();
+  const page = await (await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: pages.length ? ['camera'] : ['camera', 'accelerometer', 'gyroscope', 'magnetometer'] })).newPage();
   // ARMAS=1: só armas escondidas, para testar a troca.
   if (process.env.ARMAS) await page.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('life: 3, ammo: 4, shield: 3, ', '').replace('first: 12', 'first: 5') }); });
   // SOLTOS=1: nenhum lugar gravado vale, como quando se joga longe de onde filmou. Os itens precisam aparecer mesmo assim.
@@ -65,11 +65,25 @@ try {
   await Promise.all([ana.click('#ready'), beto.click('#ready')]);
   await Promise.all([ana, beto].map(p => p.waitForSelector('#arena.duel:not([hidden])', { timeout: 60000 })));
   step('partida');
+  // Ana tem sensor de movimento: olha para o chão e varre os lados. Beto joga sem sensor.
+  assert.ok(await ana.evaluate(async () => { const m = await import('./js/camera.js'); dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 180, beta: 61, gamma: 0 })); return !!m.attitude(); }), 'o duelo deveria ligar o sensor');
+  await ana.evaluate(() => {
+    let t = 0;
+    setInterval(() => {
+      if (document.getElementById('grab').hidden) t += .05;
+      dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 180 + 50 * Math.sin(t * .8), beta: 61, gamma: 0 }));
+    }, 50);
+  });
   // Os dois encontram itens. Pente gasto de propósito: a reserva aparece na tela.
   for (const p of [ana, beto]) assert.equal(await p.textContent('#reserve'), '+2 pentes');
-  const found = new Map();
-  for (let i = 0; i < 300 && found.size < 2; i++) {
+  const found = new Map(), seen = new Set();
+  for (let i = 0; i < 330 && found.size < 2; i++) {
     for (const p of [ana, beto]) {
+      // Item só é pego com a mira na caixa e um toque no botão da mão.
+      if (await p.locator('#grab').isVisible()) {
+        if (!seen.has(p)) { seen.add(p); await p.waitForTimeout(500); await shot(p, '4-caixa-' + (p === ana ? 'anfitriao' : 'convidado')); assert.ok(!/vida!|pentes!|pente de|escudo!|Você pegou/.test(await p.textContent('#hint')), 'não pode pegar sozinho'); }
+        await p.locator('#grab').dispatchEvent('pointerdown');
+      }
       const text = await p.textContent('#hint');
       if (!found.has(p) && /vida!|pentes!|pente de|escudo!|Você pegou/.test(text)) { found.set(p, text); await shot(p, '4-item-' + (p === ana ? 'anfitriao' : 'convidado')); step((p === ana ? 'Ana: ' : 'Beto: ') + text); }
     }
@@ -80,7 +94,7 @@ try {
   // Troca de arma: pega uma e volta para a primeira.
   assert.ok(await ana.locator('#swap').isVisible());
   // O sorteio pode dar um pente da arma que ela já tem: espera a primeira arma diferente.
-  if (process.env.ARMAS) await ana.waitForFunction(() => !document.getElementById('swap').disabled, null, { timeout: 45000 });
+  if (process.env.ARMAS) await ana.waitForFunction(() => { document.getElementById('grab').hidden || document.getElementById('grab').dispatchEvent(new PointerEvent('pointerdown')); return !document.getElementById('swap').disabled; }, null, { timeout: 45000 });
   if (await ana.locator('#swap').isEnabled()) {
     const src = () => ana.getAttribute('#swapImg', 'src'), before = await src();
     await ana.click('#swap');
