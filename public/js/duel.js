@@ -26,7 +26,7 @@ export class Duel {
     this.items = []; this.seen = null; this.lastLook = 0; this.lastList = -10;
     this.asked = -10; this.given = new Map(); this.taken = new Set();
     this.picks = 0;
-    this.since = new Map(); this.loose = this.vacant = null; this.looseAt = this.looseSeen = this.rareTry = 0; // itens soltos
+    this.since = new Map(); this.loose = null; this.looseAt = this.looseSeen = this.rareTry = 0; // itens soltos
     field?.ask('release', { all: true }).catch(() => {});
     this.frozen = false;     // conexão caiu: relógio parado
     this.pending = [];       // tiros à espera da próxima análise da câmera
@@ -212,8 +212,7 @@ export class Duel {
     if (hit.loose && item) this.looseSeen = now;
     // Outro jogador pegou, ou o item solto ficou para trás.
     if (this.loose && (!this.items.some(i => i.id === this.loose.id) || now - this.looseSeen > FIELD.loose.lost * 1000)) { this.release(); this.looseAt -= FIELD.loose.every - 1.5; }
-    if (!item) { if (hit.index >= 0) this.vacant = { x: hit.x, y: hit.y, at: now }; return; }
-    this.vacant = null;
+    if (!item) return;
     if (this.seen?.id !== item.id) { this.seen = { ...item, held: 0, x: at.x, y: at.y }; sfx.found(); vibrate(35); }
     Object.assign(this.seen, { tx: at.x, ty: at.y, at: now, ms: hit.ms });
   }
@@ -225,10 +224,6 @@ export class Duel {
     if (now - this.lastLook > 300) this.look();
     const s = this.seen, { videoWidth: vw, videoHeight: vh } = camera.video;
     if (!vw) return;
-    if (this.vacant && now - this.vacant.at < 900) {
-      const k = Math.max(w / vw, h / vh) * mag;
-      hud.vacant(w / 2 + (this.vacant.x - .5) * vw * k, h / 2 + (this.vacant.y - .5) * vh * k);
-    }
     if (!s) return;
     if (now - s.at > 700 + s.ms || !this.items.some(i => i.id === s.id)) { this.seen = null; return; }
     const ease = 1 - Math.exp(-dt * 9);
