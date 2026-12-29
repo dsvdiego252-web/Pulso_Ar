@@ -4,7 +4,7 @@ import { DUEL, FIELD, WEAPONS } from '../../public/js/config.js';
 import { DuelRules } from '../../public/js/duel-rules.js';
 import { FieldShare } from '../../public/js/field.js';
 import { cleanItems, ItemKeeper, isRare } from '../../public/js/items.js';
-import { extract, KNOWN, match, pack, recognize, Survey, unpack } from '../../public/js/places.js';
+import { extract, KNOWN, learn, Loose, match, pack, recognize, Survey, unpack } from '../../public/js/places.js';
 
 const W = 400, H = 300;
 /** Cena sintética vista com giro, escala, deslocamento e luz diferentes. */
@@ -34,6 +34,33 @@ test('não confunde lugares diferentes', () => {
   const places = [1, 2, 3].map(i => ({ views: [scene(i)] }));
   assert.equal(recognize(places, scene(2, { zoom: .9 })).index, 1);
   for (const other of [7, 8, 9]) assert.equal(recognize(places, scene(other)), null);
+});
+
+test('com dois lugares parecidos na imagem, vale o que tem item', () => {
+  const places = [{ views: [scene(4)] }, { views: [scene(4, { dx: 12 })] }], frame = scene(4, { dx: 6 });
+  assert.equal(recognize(places, frame, i => i === 0).index, 0);
+  assert.equal(recognize(places, frame, i => i === 1).index, 1);
+  assert.ok(recognize(places, frame, () => false)); // reconhecido, porém vazio
+});
+
+test('aprende ângulos novos até o limite', () => {
+  const frame = scene(1), places = [{ views: [frame] }];
+  assert.equal(learn(places, { index: 0, inliers: 20 }, frame, 2), true);
+  assert.equal(learn(places, { index: 0, inliers: 20 }, frame, 2), false);
+  assert.equal(learn([{ views: [] }], { index: 0, inliers: 9 }, frame, 2), false);
+});
+
+test('item solto: só em cena nova, fica preso nela e depois pede outra', () => {
+  const l = new Loose(), a = scene(1), b = scene(2), blank = extract(new Uint8ClampedArray(W * H).fill(90), W, H);
+  assert.equal(l.see(a, true), null);           // cena em que o jogador já estava
+  assert.equal(l.see(blank, true), null);
+  assert.equal(l.see(b, false), null);
+  assert.equal(l.see(b, true).fresh, true);
+  const moved = l.see(scene(2, { dx: 40 }), true);
+  assert.equal(moved.fresh, false); assert.ok(Math.abs(moved.x - .6) < .04);
+  l.release();
+  assert.equal(l.see(b, true), null);           // mesma cena de novo não rende outro
+  assert.equal(l.see(scene(3), true).fresh, true);
 });
 
 test('a gravação guarda lugares novos só com a imagem parada e não repete', () => {

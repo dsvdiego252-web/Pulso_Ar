@@ -43,12 +43,12 @@ export class Scan {
       if (!this.seen.has(r.index)) { this.seen.add(r.index); sfx.pick(); vibrate(40); }
       this.tip(`Lugar ${r.index + 1} reconhecido (força ${r.strength})`, true);
       this.quiet = performance.now() + 900;
-    } else if (performance.now() > (this.quiet ?? 0)) this.tip('Aponte para os lugares que você gravou, também de outros ângulos.');
+    } else if (performance.now() > (this.quiet ?? 0)) this.tip('Aponte para os lugares que você gravou, também de outros ângulos e distâncias.');
     this.show();
   }
 
   async next() {
-    if (this.phase === 'record') { this.phase = 'check'; this.quiet = 0; this.tip('Agora volte aos lugares para conferir se o jogo os reconhece.'); this.show(); return; }
+    if (this.phase === 'record') { this.phase = 'check'; this.quiet = 0; this.tip('Agora volte aos lugares, com o celular do jeito que vai jogar: em pé ou deitado.'); this.show(); return; }
     this.stop();
     await this.field.finish([...this.seen]);
     this.onfinish();

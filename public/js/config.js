@@ -32,14 +32,16 @@ export const FIELD = {
   min: 4, max: 15,    // lugares para esconder itens
   first: 4,           // segundos até o primeiro item
   every: 12,          // segundos para repor um item pego
-  near: .5, close: 2.6, // distância aceita: tamanho do lugar na imagem em relação ao gravado
+  near: .4, close: 3, // distância aceita: tamanho do lugar na imagem em relação ao gravado
+  // Item que ninguém achou se solta do lugar e aparece na próxima cena nova que o jogador olhar.
+  loose: { after: 7, every: 5, lost: 2.5 }, // segundos: até se soltar, entre aparições, e sem ver até sumir
   hold: 1.2,          // segundos com o item na mira para pegar
   life: 50, mags: 2,  // vida e pentes de cada item
   reserve: 2,         // pentes no começo; acabou, só achando munição ou outra arma
   shields: 1,         // escudos no começo; os outros são achados no campo
   kinds: { life: 3, ammo: 4, shield: 3, spark: 1, ion: 1, vortex: 1, prism: 1 }, // chance de cada item
   // Arma rara: uma por vez, anunciada aos dois jogadores.
-  rare: { kinds: ['eclipse', 'nova'], first: 18, every: 25, hold: 2 },
+  rare: { kinds: ['eclipse', 'nova'], first: 12, every: 25, hold: 2 },
 };
 
 export const SOLO = {
@@ -67,7 +69,7 @@ export const DETECTOR = {
 
 // Alfabeto sem letras que se confundem (I, O, Q…).
 export const ROOM = { prefix: 'pulso-ar-v3-', alphabet: 'ABCDEFGHJKLMNPRSTUVWXYZ', length: 5 };
-export const VERSION = 8; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
+export const VERSION = 9; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
 // Servidores públicos de mensagens usados quando a ligação direta não abre. Ao mudar, ajuste a CSP
 // em index.html e vercel.json.
 export const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];

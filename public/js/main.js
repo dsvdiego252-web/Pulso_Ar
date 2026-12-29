@@ -49,7 +49,7 @@ function howTo() {
   popup('Como jogar', [
     p(b('Duelo'), ' · Um cria a sala e o outro entra pelo QR ou pelo código. Aponte a câmera para o adversário e segure ATIRAR. Nas pernas tira pouca vida, no tronco mais e na cabeça mais ainda.'),
     p(b('Vitória'), ` · Melhor de ${DUEL.rounds} rodadas. Vence a rodada quem fizer ${DUEL.limit} abates primeiro ou tiver mais em ${DUEL.seconds} segundos. Se empatar, vale o ponto de ouro: o próximo abate decide. Abatido, você volta em ${DUEL.respawn} segundos.`),
-    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, munição, escudos e outras armas aparecem na tela. Mantenha na mira para pegar e toque em TROCAR para mudar de arma. Com campo, munição e escudo acabam: é preciso achar mais. As armas raras são anunciadas aos dois: corra para achar primeiro.'),
+    p(b('Itens escondidos'), ' · Na sala, quem criou pode escanear o campo filmando o local. Na partida, aponte para os lugares filmados: vida, munição, escudos e outras armas aparecem na tela. Mantenha na mira para pegar e toque em TROCAR para mudar de arma. Com campo, munição e escudo acabam: é preciso achar mais. As armas raras são anunciadas aos dois: corra para achar primeiro. O que ninguém acha muda de lugar: ande e olhe em volta.'),
     p(b('Em pé ou deitado'), ' · Segure o celular como preferir e vire quando quiser. Se a tela não girar, use o botão de girar, no alto.'),
     p(b('Escudo e mira'), ' · O escudo bloqueia tudo por instantes, mas você não atira. A MIRA tem dois níveis: toque de novo para aproximar mais e acertar de longe.'),
     p(b('Atenção'), ' · Antes do duelo, escaneie o adversário de corpo inteiro, dos pés à cabeça: o jogo reconhece as cores da roupa e só ele leva dano. Roupas parecidas podem confundir.'),
@@ -242,7 +242,7 @@ function startRound(round = 1) {
   enterArena('duel');
   game = new Duel(view, { room: lobby.room, detector, weapon: lobby.weapon, foe: lobby.foe, onhint: hint, field: duelField, profile: lobby.profile, round });
   showRounds();
-  beginCount(`Rodada ${round}. ` + (duelField ? 'Procure itens nos lugares escaneados!' : 'Mire no adversário e segure ATIRAR.'));
+  beginCount(`Rodada ${round}. ` + (duelField ? 'Ande e olhe em volta para achar itens!' : 'Mire no adversário e segure ATIRAR.'));
   say(`Rodada ${round}`, 2);
   if (series.host) call();
 }

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
-const out = 'tests/e2e/out/campo', PORT = 5188, RELAY = 9028, SIGNAL = 9018;
+const out = 'tests/e2e/out/campo', plus = process.env.SOLTOS ? 40 : process.env.ARMAS ? 50 : 0, PORT = 5188 + plus, RELAY = 9028 + plus, SIGNAL = 9018 + plus;
 mkdirSync(out, { recursive: true });
 const shots = [1, 2].flatMap(n => ['leuven', 'boat', 'trees', 'ubc', 'bikes', 'wall'].map(s => [s, n]));
 await Promise.all(shots.map(async ([s, n]) => {
@@ -31,7 +31,9 @@ const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream',
 async function player(name) {
   const page = await (await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, permissions: ['camera'] })).newPage();
   // ARMAS=1: só armas escondidas, para testar a troca.
-  if (process.env.ARMAS) await page.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('life: 3, ammo: 4, shield: 3, ', '').replace('first: 18', 'first: 5') }); });
+  if (process.env.ARMAS) await page.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('life: 3, ammo: 4, shield: 3, ', '').replace('first: 12', 'first: 5') }); });
+  // SOLTOS=1: nenhum lugar gravado vale, como quando se joga longe de onde filmou. Os itens precisam aparecer mesmo assim.
+  if (process.env.SOLTOS) await page.route('**/js/config.js', async r => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('near: .4', 'near: 98') }); });
   await page.addInitScript(() => { window.spoken = []; Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [], speak: u => window.spoken.push(u.text), cancel() {}, addEventListener() {} } }); });
   if (process.env.VIA === 'rele') await page.addInitScript(() => { delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection; });
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));

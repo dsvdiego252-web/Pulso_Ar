@@ -164,16 +164,50 @@ export function match(a, b) {
 
 export const KNOWN = 9;   // pares confirmados para dizer "é este lugar"
 
-/** Melhor lugar para a imagem atual. places: [{ views: [...] }] */
-export function recognize(places, frame) {
-  let best = null, second = 0;
+/**
+ * Lugar mais provável da imagem atual. places: [{ views: [...] }]
+ * wanted(índice, escala): lugares que interessam. Entre dois lugares vizinhos na mesma imagem, vence o que interessa;
+ * sem nenhum deles, devolve o mais forte.
+ */
+export function recognize(places, frame, wanted = () => true) {
+  let best = null, other = null;
   places.forEach((place, index) => {
     let top = null;
     for (const view of place.views) { const m = match(view, frame); if (m && (!top || m.inliers > top.inliers)) top = { ...m, view, index }; }
-    if (!top) return;
-    if (!best || top.inliers > best.inliers) { second = best?.inliers ?? 0; best = top; } else second = Math.max(second, top.inliers);
+    if (!top || top.inliers < KNOWN) return;
+    if (wanted(index, top.scale)) { if (!best || top.inliers > best.inliers) best = top; } else if (!other || top.inliers > other.inliers) other = top;
   });
-  return best && best.inliers >= KNOWN && best.inliers >= second * 1.3 ? best : null;
+  return best ?? other;
+}
+
+/** Aprende um ângulo novo de um lugar reconhecido com segurança, mas visto de um jeito diferente. */
+export function learn(places, hit, frame, limit) {
+  const place = places[hit.index];
+  if (hit.inliers < 12 || hit.inliers > 35 || place.views.length >= limit) return false;
+  place.views.push(frame);
+  return true;
+}
+
+/**
+ * Item solto: quando ninguém acha um item no lugar dele, ele passa a flutuar na próxima cena nova que o jogador olhar.
+ * Só aparece se a cena mudou desde a última vez: parado no mesmo ponto, nada surge.
+ */
+export class Loose {
+  constructor() { this.anchor = this.before = null; }
+  /** drop: pode soltar agora. Devolve { x, y, fresh } em frações da imagem, ou null. */
+  see(frame, drop) {
+    if (this.anchor) {
+      const m = match(this.anchor, frame);
+      if (m && m.inliers >= 8) { const [x, y] = m.map(this.anchor.w / 2, this.anchor.h / 2); return { x: x / frame.w, y: y / frame.h, fresh: false }; }
+    }
+    if (frame.n < 60) return null; // tremida ou lisa demais
+    this.before ??= frame;
+    if (!drop || (match(this.before, frame)?.inliers ?? 0) >= KNOWN) return null;
+    this.anchor = this.before = frame;
+    return { x: .5, y: .5, fresh: true };
+  }
+  /** Item pego ou perdido: o próximo só aparece em outra cena. */
+  release() { this.before = this.anchor ?? this.before; this.anchor = null; }
 }
 
 /**
@@ -197,7 +231,7 @@ export class Survey {
     if (best >= KNOWN) {
       this.fresh = 0;
       const place = this.places[index];
-      if (best < 32 && place.views.length < 4) { place.views.push(frame); return { event: 'view', index }; }
+      if (best < 32 && place.views.length < 5) { place.views.push(frame); return { event: 'view', index }; }
       return { event: 'known', index };
     }
     if (best >= KNOWN - 2) { this.fresh = 0; return { event: 'look' }; } // parecido demais com outro: não arrisca

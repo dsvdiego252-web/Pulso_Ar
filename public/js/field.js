@@ -25,14 +25,14 @@ export class Field {
   }
 
   /** Manda a imagem atual para 'scan' ou 'look'. Devolve null se ainda está ocupado com a anterior. */
-  async see(job, video) {
+  async see(job, video, options = {}) {
     if (this.busy || video.readyState < 2 || !video.videoWidth) return null;
     this.busy = true;
     const started = performance.now();
     try {
       const k = Math.min(1, SIDE / Math.max(video.videoWidth, video.videoHeight));
       const bitmap = await createImageBitmap(video, { resizeWidth: Math.round(video.videoWidth * k), resizeHeight: Math.round(video.videoHeight * k), resizeQuality: 'medium' });
-      const answer = await this.ask(job, { bitmap }, [bitmap]);
+      const answer = await this.ask(job, { ...options, bitmap }, [bitmap]);
       return { ...answer, ms: performance.now() - started };
     } catch (e) { console.warn('Campo:', e.message); return null; }
     finally { this.busy = false; }

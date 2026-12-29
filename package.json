@@ -8,7 +8,7 @@
     "start": "node scripts/serve.mjs",
     "vendor": "node scripts/vendor.mjs",
     "test": "node --test tests/unit/*.test.mjs",
-    "test:e2e": "node tests/e2e/net.mjs && node tests/e2e/field.mjs && ARMAS=1 node tests/e2e/field.mjs && node tests/e2e/app.mjs && node tests/e2e/people.mjs && node tests/e2e/solo.mjs && node tests/e2e/duel.mjs && VIA=rele node tests/e2e/duel.mjs"
+    "test:e2e": "node tests/e2e/net.mjs && node tests/e2e/field.mjs && ARMAS=1 node tests/e2e/field.mjs && SOLTOS=1 node tests/e2e/field.mjs && node tests/e2e/app.mjs && node tests/e2e/people.mjs && node tests/e2e/solo.mjs && node tests/e2e/duel.mjs && VIA=rele node tests/e2e/duel.mjs"
   },
   "engines": {
     "node": ">=20"

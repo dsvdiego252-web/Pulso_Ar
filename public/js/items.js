@@ -15,7 +15,7 @@ export class ItemKeeper {
   constructor(places, random = Math.random) {
     this.places = places;
     this.random = random;
-    this.target = Math.max(2, Math.min(7, Math.round(places * .55)));
+    this.target = Math.max(2, Math.min(8, places - 2, Math.round(places * .75)));
     this.list = [];
     this.next = 0;
     this.due = Array.from({ length: this.target }, (_, i) => ({ at: FIELD.first + i * 2, last: -1 })); // last: de onde saiu, para não voltar ali
@@ -60,6 +60,6 @@ export class ItemKeeper {
 }
 
 /** Lista vinda do outro aparelho, já conferida. */
-export const cleanItems = list => (Array.isArray(list) ? list : []).slice(0, 10)
+export const cleanItems = list => (Array.isArray(list) ? list : []).slice(0, 12)
   .filter(i => i && Number.isInteger(i.id) && Number.isInteger(i.place) && Object.hasOwn(ITEMS, i.kind))
   .map(({ id, place, kind }) => ({ id, place, kind }));

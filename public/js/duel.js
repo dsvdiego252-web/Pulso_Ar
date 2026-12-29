@@ -26,6 +26,8 @@ export class Duel {
     this.items = []; this.seen = null; this.lastLook = 0; this.lastList = -10;
     this.asked = -10; this.given = new Map(); this.taken = new Set();
     this.picks = 0;
+    this.since = new Map(); this.loose = this.vacant = null; this.looseAt = this.looseSeen = this.rareTry = 0; // itens soltos
+    field?.ask('release', { all: true }).catch(() => {});
     this.frozen = false;     // conexão caiu: relógio parado
     this.pending = [];       // tiros à espera da próxima análise da câmera
     this.damageAt = -5; this.damage = 0; this.lastShot = -10; this.lastReport = 0;
@@ -176,6 +178,7 @@ export class Duel {
     this.taken.add(id);
     this.items = this.items.filter(i => i.id !== id);
     this.seen = null;
+    if (this.loose?.id === id) this.release();
     const had = !!this.rules.bag[kind];
     if (!this.rules.pick(kind)) return;
     this.picks++;
@@ -185,23 +188,48 @@ export class Duel {
     this.report(); this.show();
   }
 
+  /** Item há mais tempo no campo sem ninguém achar; a arma rara passa na frente. */
+  stray() {
+    const { after, every } = FIELD.loose, t = this.rules.t;
+    if (this.rules.down || t - this.looseAt < every || this.detector.boxes.length) return null;
+    const old = this.items.filter(i => t - (this.since.get(i.id) ?? t) > after), rare = old.find(i => isRare(i.kind));
+    // Cada jogador começa por uma ponta da lista, para não disputarem sempre o mesmo item. A rara é dos dois.
+    return rare && this.rareTry++ % 2 === 0 ? rare : old.filter(i => i !== rare).at(this.keeper ? 0 : -1) ?? rare ?? null;
+  }
+
   async look() {
     this.lastLook = performance.now();
-    const hit = await this.field.see('look', camera.video);
-    if (!hit || hit.index < 0 || this.gone) return;
-    const item = this.items.find(i => i.place === hit.index);
-    // Muito longe (ou perto demais) do lugar gravado ainda não vale.
-    if (!item || hit.scale < FIELD.near || hit.scale > FIELD.close) return;
-    if (this.seen?.id !== item.id) { this.seen = { ...item, held: 0, x: hit.x, y: hit.y }; sfx.found(); vibrate(35); }
-    Object.assign(this.seen, { tx: hit.x, ty: hit.y, at: performance.now(), ms: hit.ms });
+    for (const { id } of this.items) if (!this.since.has(id)) this.since.set(id, this.rules.t);
+    const stray = this.loose ? null : this.stray();
+    const hit = await this.field.see('look', camera.video, { want: this.items.map(i => i.place), near: FIELD.near, close: FIELD.close, drop: !!stray, views: 8 });
+    if (!hit || this.gone) return;
+    const now = performance.now();
+    let item = hit.useful ? this.items.find(i => i.place === hit.index) : null, at = hit;
+    if (!item && hit.loose) {
+      if (hit.loose.fresh) { this.loose = stray; this.looseAt = this.rules.t; }
+      item = this.items.find(i => i.id === this.loose?.id); at = hit.loose;
+    }
+    if (hit.loose && item) this.looseSeen = now;
+    // Outro jogador pegou, ou o item solto ficou para trás.
+    if (this.loose && (!this.items.some(i => i.id === this.loose.id) || now - this.looseSeen > FIELD.loose.lost * 1000)) { this.release(); this.looseAt -= FIELD.loose.every - 1.5; }
+    if (!item) { if (hit.index >= 0) this.vacant = { x: hit.x, y: hit.y, at: now }; return; }
+    this.vacant = null;
+    if (this.seen?.id !== item.id) { this.seen = { ...item, held: 0, x: at.x, y: at.y }; sfx.found(); vibrate(35); }
+    Object.assign(this.seen, { tx: at.x, ty: at.y, at: now, ms: hit.ms });
   }
+  release() { this.loose = null; this.looseAt = this.rules.t; this.field.ask('release').catch(() => {}); }
 
   frameItems(dt, mag) {
     const r = this.rules, { w, h } = this.view, now = performance.now();
     if (this.keeper && !this.frozen && (this.keeper.tick(r.t) || r.t - this.lastList > 2)) this.listItems();
     if (now - this.lastLook > 300) this.look();
     const s = this.seen, { videoWidth: vw, videoHeight: vh } = camera.video;
-    if (!s || !vw) return;
+    if (!vw) return;
+    if (this.vacant && now - this.vacant.at < 900) {
+      const k = Math.max(w / vw, h / vh) * mag;
+      hud.vacant(w / 2 + (this.vacant.x - .5) * vw * k, h / 2 + (this.vacant.y - .5) * vh * k);
+    }
+    if (!s) return;
     if (now - s.at > 700 + s.ms || !this.items.some(i => i.id === s.id)) { this.seen = null; return; }
     const ease = 1 - Math.exp(-dt * 9);
     s.x += (s.tx - s.x) * ease; s.y += (s.ty - s.y) * ease;

@@ -147,6 +147,13 @@ export function item(x, y, kind, { name, color, weapon }, progress, time, rare =
   ctx.restore();
 }
 
+/** Lugar reconhecido, mas sem item agora. */
+export function vacant(x, y) {
+  ctx.save(); ctx.globalAlpha = .75; ctx.strokeStyle = '#ffffffb0'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.arc(x, y, 30, 0, TAU); ctx.stroke(); ctx.restore();
+  text('VAZIO', x, y + 5, '900 12px system-ui', '#ffffffd0');
+}
+
 export function warnDrone(x, y, r) {
   ctx.save(); ctx.strokeStyle = '#ff3a54'; ctx.lineWidth = 3; ctx.shadowColor = '#c8002b'; ctx.shadowBlur = 6;
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
