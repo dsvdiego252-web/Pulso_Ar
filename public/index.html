@@ -54,12 +54,15 @@
 </div>
 <div id="waiting" hidden>
 <div id="invite" hidden><canvas id="qr" role="img" aria-label="QR do convite"></canvas><div><small>CÓDIGO DA SALA</small><b id="roomCode"></b><button id="share">Enviar convite</button></div></div>
-<div id="match" hidden><div id="foeInfo"></div><div id="weapons" role="group" aria-label="Arma"></div>
-<div class="panel"><div><b>Adversário</b><span id="personText"></span></div><button id="scanPerson">Escanear adversário</button><button id="skipPerson">Jogar sem</button></div>
-<button class="primary" id="ready">Estou pronto</button></div>
-</div>
-<div id="fieldBox" class="panel" hidden><div><b>Campo de batalha</b><span id="fieldText"></span></div><button id="scanField">Escanear campo</button><button id="dropField" hidden>Retirar</button></div>
+<div id="pose" hidden><small id="poseWho"></small><b id="poseText" role="status"></b><span>Fique a uns 3 ou 4 metros, em pé, e pare quando virar. O celular avisa cada passo.</span></div>
+<div id="match" hidden><div id="foeInfo"></div>
+<div class="step"><i>1</i><b>Sua arma</b></div><div id="weapons" role="group" aria-label="Arma"></div><p id="weaponInfo"></p>
+<div class="panel"><div><b><i>2</i>Adversário</b><span id="personText"></span></div><button id="scanPerson">Escanear</button><button id="skipPerson">Jogar sem</button></div>
+</div></div>
+<div id="fieldBox" class="panel" hidden><div><b><i>3</i>Itens escondidos</b><span id="fieldText"></span></div><button id="scanField">Escanear campo</button><button id="dropField" hidden>Retirar</button></div>
+<button class="primary" id="ready" hidden>Estou pronto</button>
 <p id="status" role="status"></p>
+<p id="extra" hidden></p>
 <button id="lobbyBack">Voltar</button>
 </section></div>
 <div id="arena" hidden>

@@ -79,10 +79,17 @@ try {
   // Ana escaneia Beto pelos quatro lados; Beto não vê ninguém e joga sem escanear.
   await beto.click('#skipPerson');
   await ana.click('#ready');
-  await beto.waitForFunction(() => document.getElementById('foeInfo').textContent.includes('escaneando você'));
+  // O celular de quem é escaneado diz o que fazer, e ele não pode escanear ao mesmo tempo.
+  await beto.waitForSelector('#pose:not([hidden])'); assert.match(await beto.textContent('#poseWho'), /Ana está escaneando você/);
+  assert.equal(await beto.textContent('#poseText'), 'Fique de frente'); assert.ok(!await beto.locator('#ready').isVisible());
   await ana.waitForFunction(() => document.getElementById('scanCount').textContent === '1/4', null, { timeout: 40000 });
-  await shot(ana, '3-escaneando');
+  await beto.waitForFunction(() => document.getElementById('poseText').textContent === 'Vire de lado');
+  await shot(ana, '3-escaneando'); await shot(beto, '3b-virar');
+  await beto.waitForFunction(() => document.getElementById('poseText').textContent === 'Vire de costas', null, { timeout: 40000 });
   await ana.waitForFunction(() => document.getElementById('personText').textContent.includes('Escaneado'), null, { timeout: 40000 });
+  await beto.waitForSelector('#pose', { state: 'hidden' });
+  const told = await beto.evaluate(() => window.spoken);
+  for (const line of ['Fique de frente', 'Vire de costas', 'Vire para o outro lado', 'Pronto, pode se mexer']) assert.ok(told.includes(line), line + ' / ' + told);
   await Promise.all([ana.click('#ready'), beto.click('#ready')]);
   await Promise.all([ana, beto].map(p => p.waitForSelector('#arena.duel:not([hidden])', { timeout: 60000 })));
   await ana.waitForFunction(() => document.getElementById('count').textContent === '');

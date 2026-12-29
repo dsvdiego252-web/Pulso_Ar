@@ -56,6 +56,8 @@ Abra http://localhost:5173. No celular, a câmera só funciona em endereço **ht
 
 **Parte do corpo à mostra.** A detecção de pessoas não vê um braço sozinho. Quando um tiro sai sem alvo, `limbs.js` separa pele e roupa do fundo em volta da mira e confere as cores com o adversário escaneado. Vale como tiro de raspão, com metade do dano, e só até 15 segundos depois de ele ter sido visto. Pele sozinha não diz de quem é. Os ajustes ficam em `LIMB`, no `config.js`.
 
+**Sala em passos.** Arma, adversário e itens escondidos vêm antes de “Estou pronto”. Enquanto um escaneia, o celular do outro mostra e fala para que lado virar; só um escaneia por vez.
+
 **Campo de batalha (protótipo).** Quem cria a sala pode escanear o local. `places.js` guarda de 4 a 15 lugares como pontos marcantes da imagem (FAST + BRIEF, conferidos por geometria), sem mapa 3D. O resumo numérico vai ao outro celular (`field.js`); fotos e vídeo não são guardados nem enviados. O anfitrião sorteia e entrega os itens (`items.js`). O reconhecimento só funciona perto do ponto e do ângulo filmados; por isso, um item que ninguém acha se solta (`Loose`, em `places.js`) e aparece na próxima cena nova que um jogador olhar. Os ajustes ficam em `FIELD`, no `config.js`. Com campo, munição e escudos são limitados. Não reconhece paredes lisas, mudanças fortes de luz nem ângulos muito diferentes do gravado.
 
 **Privacidade.** As imagens da câmera nunca saem do aparelho. A política de segurança da página (em `index.html` e `vercel.json`) só libera conexões com o próprio site e com os servidores da sala, e `local-only.js` bloqueia a telemetria da biblioteca de visão.

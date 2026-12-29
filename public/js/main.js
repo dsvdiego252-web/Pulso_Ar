@@ -20,7 +20,11 @@ import * as hud from './hud.js';
 import * as stage from './stage.js';
 
 const arena = $('arena'), detector = new Detector(), field = new Field();
-const limbs = new Limbs();
+const limbs = new Limbs(() => {
+  $('extra').hidden = !limbs.loading;
+  $('extra').textContent = 'Baixando o tiro em braço à mostra: 16 MB, só na primeira vez. Dá para começar sem esperar.';
+  if (limbs.ready && mode === 'duel' && state === 'play') hint('Tiro em braço à mostra liberado!', 2.5);
+});
 const view = { w: 1, h: 1, aimX: 0, aimY: 0, held: false };
 let state = 'home', game = null, mode = null, useCamera = false, gyro = false;
 let scoped = 0, zoom = 0, finger = null, countdown = 0, prev = 0, hintUntil = 0, token = 0;
@@ -205,7 +209,9 @@ const lobby = new Lobby({
     else if (state === 'home') closeCamera();
   },
   scan: () => startScan(new Scan(field, () => endScan())),
-  scanPerson: () => startScan(new PersonScan(detector, views => endScan(views))),
+  scanPerson: () => startScan(new PersonScan(detector, views => endScan(views), side => lobby.personSide(side))),
+  stopScan: () => { if (scan) cancelScan(); else { token++; closeCamera(); lobby.personDone(null); } }, // a câmera ainda podia estar abrindo
+  warm: () => limbs.load(),
   home,
 }, field);
 

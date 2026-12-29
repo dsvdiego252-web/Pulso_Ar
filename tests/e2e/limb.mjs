@@ -13,7 +13,7 @@ if (!existsSync(film)) {
   const cut = (i, f, mark) => `[${i}]${f},scale=720:1280,setsar=1,fps=5,drawbox=0:0:60:300:${mark}:fill,format=yuv420p[v${i}]`;
   const image = t => ['-loop', '1', '-t', t, '-i', `${out}/pessoas.jpg`];
   const strip = (crop, x) => `crop=${crop},pad=560:996:${x}:(oh-ih)/2:0x8a8f94`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', ...image('14'), ...image('12'), ...image('12'), ...image('12'), ...image('12'),
+  execFileSync('ffmpeg', ['-v', 'error', '-y', ...image('24'), ...image('12'), ...image('12'), ...image('12'), ...image('12'),
     '-filter_complex', `${cut(0, 'crop=140:500:215:385,pad=560:996:210:248:0x8a8f94', 'black')};${cut(1, strip('8:8:0:0', 0) + ',drawbox=c=0x8a8f94:t=fill', 'green')};${cut(2, strip('42:165:228:490', 259), 'blue')};${cut(3, strip('50:125:58:515', 255), 'white')};${cut(4, 'crop=170:520:640:380,pad=560:996:150:298:0x8a8f94', 'red')};[v0][v1][v2][v3][v4]concat=n=5`, film]);
 }
 const kids = [
@@ -45,9 +45,13 @@ try {
   await ana.click('#duel'); await ana.click('#create'); await ana.waitForSelector('#invite:not([hidden])');
   await beto.goto(url + '&sala=' + await ana.textContent('#roomCode')); await beto.click('#join');
   await ana.waitForSelector('#match:not([hidden])');
-  await beto.click('#skipPerson'); await beto.click('#ready');
-  await ana.click('#scanPerson');
+  // Os dois tentam escanear juntos: quem criou a sala continua, o outro recebe as instruções.
+  await beto.waitForSelector('#match:not([hidden])');
+  await Promise.all([ana, beto].map(p => p.evaluate(() => { document.getElementById('scanPerson').click(); })));
+  await beto.waitForSelector('#pose:not([hidden])'); await ana.waitForSelector('#scanner:not([hidden])');
   await ana.waitForFunction(() => document.getElementById('personText').textContent.includes('Escaneado'), null, { timeout: 60000 });
+  await beto.waitForSelector('#pose', { state: 'hidden' }); assert.ok(!await beto.locator('#scanner').isVisible());
+  await beto.click('#skipPerson'); await beto.click('#ready');
   await ana.click('#ready');
   await ana.waitForSelector('#arena.duel:not([hidden])', { timeout: 40000 });
   await ana.waitForFunction(() => document.getElementById('count').textContent === '');

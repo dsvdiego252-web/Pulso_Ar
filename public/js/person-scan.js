@@ -7,7 +7,7 @@ import { cutBottom, cutTop } from './aim.js';
 const SIDES = ['de frente', 'de lado', 'de costas', 'do outro lado'], SHOTS = 5, TURN = 2600, GAP = 160;
 
 export class PersonScan {
-  constructor(detector, onfinish) { Object.assign(this, { detector, onfinish, views: [], side: 0, shots: 0, wait: 0, last: 0 }); }
+  constructor(detector, onfinish, onside = () => {}) { Object.assign(this, { detector, onfinish, onside, views: [], side: 0, shots: 0, wait: 0, last: 0 }); }
 
   async start() {
     this.show();
@@ -39,7 +39,7 @@ export class PersonScan {
     const cut = one && (cutTop(one) || cutBottom(one) || one.h < one.w * 1.6), small = one && one.h < .35;
     const good = one && !crowd && !cut && !small && one.looks;
     $('scanFrame').classList.toggle('good', !!good);
-    if (now < this.wait) { this.tip(`Peça para ficar ${side}`); return; }
+    if (now < this.wait) { this.tip(`O celular dele avisa: ${side}`); return; }
     if (!one) { this.tip(`Aponte para o adversário, ${side}`); return; }
     if (crowd) { this.tip('Há mais alguém na imagem. Deixe só o adversário.'); return; }
     if (cut) { this.tip('Afaste-se: precisa aparecer dos pés à cabeça'); return; }
@@ -52,7 +52,7 @@ export class PersonScan {
     this.shots = 0; this.side++; this.wait = now + TURN;
     sfx.found(); vibrate(40); this.show();
     if (this.side === SIDES.length) this.next();
-    else this.tip(`Pronto! Agora ${SIDES[this.side]}`, true);
+    else { this.onside(this.side); this.tip(`Pronto! Agora ${SIDES[this.side]}`, true); }
   }
 
   next() { this.stop(); sfx.pick(); this.onfinish(this.views); }
