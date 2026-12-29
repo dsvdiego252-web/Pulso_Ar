@@ -24,6 +24,15 @@ export function headOf(box) {
   return { x: box.x + (box.w - width) / 2, y: box.y, w: width, h: height };
 }
 
+/** Outra pessoa perto da mira? Corpo inteiro não reconhecido já basta; de um pedaço estreito ou baixo, exige pouca semelhança. */
+export function strangerAt(boxes, least, pad = .06) {
+  return boxes.some(b => {
+    if (b.foe || !inside(b, .5, .5, pad)) return false;
+    const slim = b.w / b.h;
+    return (slim > .28 && slim < .75) || !(b.score >= least);
+  });
+}
+
 const inside = (b, x, y, pad) => x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
 
 /**

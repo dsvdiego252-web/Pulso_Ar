@@ -70,7 +70,8 @@ export const DETECTOR = {
 // Tiro em parte do corpo à mostra, com o resto escondido.
 export const LIMB = {
   memory: 15,         // segundos desde que o adversário foi visto; depois disso, não procura mais
-  stranger: .5,       // pessoa na mira com semelhança menor que esta é outra pessoa
+  stranger: .65,      // pedaço de pessoa perto da mira com semelhança menor que esta é de outra
+  wary: 700,          // ms sem raspão depois de ver outra pessoa perto da mira
   sure: .5,           // quanto a mira precisa estar sobre pele ou roupa (0 a 1)
   same: .8,           // quanto da roupa precisa ter as cores do adversário (0 a 1)
   late: 1400,         // ms: resposta mais lenta que isso é descartada

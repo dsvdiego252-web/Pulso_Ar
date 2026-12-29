@@ -9,7 +9,7 @@ import { say } from './voice.js';
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
 import { camera } from './camera.js';
-import { aimAt } from './aim.js';
+import { aimAt, strangerAt } from './aim.js';
 import { DuelRules } from './duel-rules.js';
 import { recoil } from './solo.js';
 import * as hud from './hud.js';
@@ -25,6 +25,7 @@ export class Duel {
     this.rules = new DuelRules({ host: room.host, weapon, foeWeapon: foe.weapon, field: !!field });
     this.identity = new Identity(profile);
     this.palette = paletteOf(profile);
+    this.strangerSeen = -Infinity;
     this.foeSeen = null;     // última vez que o adversário apareceu: { at, size, light }
     this.keeper = field && room.host ? new ItemKeeper(field.count) : null;
     this.items = []; this.seen = null; this.lastLook = 0; this.lastList = -10;
@@ -81,7 +82,7 @@ export class Duel {
     const target = this.aim();
     if (target) this.claim(target);
     else {
-      const shot = { at: performance.now() };
+      const shot = { at: performance.now(), weapon: this.weaponKey };
       this.pending.push(shot); // a análise pode estar atrasada em relação à tela
       this.graze(shot);
       if (this.detector.fresh && this.target(this.detector.boxes)) hud.label(w / 2, h * .43, 'NÃO RECONHECIDO', '#ffffffb0');
@@ -99,30 +100,32 @@ export class Duel {
     const ripe = waiting.filter(s => !s.done && at >= s.at && at - s.at < DETECTOR.grace);
     if (!ripe.length) return;
     const target = this.target();
-    if (target) for (const shot of ripe) { shot.done = true; this.claim(target); }
+    if (target) for (const shot of ripe) { shot.done = true; this.claim(target, shot.weapon); }
   }
 
   remember(now) {
+    if (this.palette && strangerAt(this.detector.boxes, LIMB.stranger)) this.strangerSeen = now;
     const b = this.detector.boxes.find(b => b.foe);
     if (b) this.foeSeen = { at: now, size: Math.max(b.h, b.w * 2) * this.detector.crop, light: b.light ?? 110 };
   }
 
   /** Tiro sem alvo: o adversário pode estar escondido, com só um braço ou uma perna à mostra. */
   async graze(shot) {
-    const { foeSeen, detector } = this;
+    const { foeSeen } = this;
     if (this.rules.foe.down || !foeSeen || shot.at - foeSeen.at > LIMB.memory * 1000) return;
     if (this.grazing) { if (shot.at - this.grazing.at < 220) this.grazing.shots.push(shot); return; } // rajada: a mesma imagem vale
     // Outra pessoa bem visível na mira não é o adversário.
-    const other = detector.fresh && this.palette && aimAt(detector.boxes.filter(b => !b.foe), 0, detector.crop)?.box;
-    if (other && other.score < LIMB.stranger) return;
+    if (shot.at - this.strangerSeen < LIMB.wary) return;
     const far = 1 / (this.mag ?? 1), side = Math.min(far, Math.max(far / 2.5, foeSeen.size * .6)), shots = [shot];
     this.grazing = { at: shot.at, shots };
     const hit = await this.limbs.check(camera.video, [side, Math.min(1, side * 1.7)], this.palette, foeSeen.light);
     this.grazing = null;
-    if (hit && !this.gone && !this.frozen) for (const s of shots) if (!s.done) { s.done = true; this.claim({ zone: 'limb', near: false }); }
+    if (this.strangerSeen > shot.at) return; // apareceu enquanto a imagem era analisada
+    if (hit && !this.gone && !this.frozen) for (const s of shots) if (!s.done) { s.done = true; this.claim({ zone: 'limb', near: false }, s.weapon); }
   }
 
-  claim({ zone, near }) { this.send({ t: 'hit', zone, near, w: this.weaponKey }); }
+  /** weapon: a arma do disparo, que pode já ter sido trocada quando a confirmação chega. */
+  claim({ zone, near }, weapon = this.weaponKey) { this.send({ t: 'hit', zone, near, w: weapon }); }
 
   reload() {
     if (this.frozen || !this.rules.reload()) return false;

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
-const out = 'tests/e2e/out/campo', plus = process.env.SOLTOS ? 40 : process.env.ARMAS ? 50 : 0, PORT = 5188 + plus, RELAY = 9028 + plus, SIGNAL = 9018 + plus;
+const out = 'tests/e2e/out/campo', plus = process.env.SOLTOS ? 40 : process.env.ARMAS ? 100 : 0, PORT = 5188 + plus, RELAY = 9028 + plus, SIGNAL = 9018 + plus;
 mkdirSync(out, { recursive: true });
 const shots = [1, 2].flatMap(n => ['leuven', 'boat', 'trees', 'ubc', 'bikes', 'wall'].map(s => [s, n]));
 await Promise.all(shots.map(async ([s, n]) => {

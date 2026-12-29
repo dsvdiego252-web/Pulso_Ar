@@ -9,12 +9,12 @@ const out = 'tests/e2e/out', PORT = 5191, SIGNAL = 9021, film = `${out}/partes.y
 mkdirSync(out, { recursive: true });
 if (!existsSync(`${out}/pessoas.jpg`)) writeFileSync(`${out}/pessoas.jpg`, Buffer.from(await (await fetch('https://github.com/ultralytics/assets/releases/download/v0.0.0/bus.jpg')).arrayBuffer()));
 if (!existsSync(film)) {
-  // Um quadradinho no canto diz a cena: preto, adversário inteiro; verde, parede; azul, braço dele; branco, braço de outra pessoa.
+  // Um quadradinho no canto diz a cena: preto, adversário inteiro; verde, parede; azul, braço dele; branco, braço de outra pessoa; vermelho, outra pessoa de roupa parecida.
   const cut = (i, f, mark) => `[${i}]${f},scale=720:1280,setsar=1,fps=5,drawbox=0:0:60:300:${mark}:fill,format=yuv420p[v${i}]`;
   const image = t => ['-loop', '1', '-t', t, '-i', `${out}/pessoas.jpg`];
   const strip = (crop, x) => `crop=${crop},pad=560:996:${x}:(oh-ih)/2:0x8a8f94`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', ...image('14'), ...image('12'), ...image('12'), ...image('12'),
-    '-filter_complex', `${cut(0, 'crop=140:500:215:385,pad=560:996:210:248:0x8a8f94', 'black')};${cut(1, strip('8:8:0:0', 0) + ',drawbox=c=0x8a8f94:t=fill', 'green')};${cut(2, strip('42:165:228:490', 259), 'blue')};${cut(3, strip('50:125:58:515', 255), 'white')};[v0][v1][v2][v3]concat=n=4`, film]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', ...image('14'), ...image('12'), ...image('12'), ...image('12'), ...image('12'),
+    '-filter_complex', `${cut(0, 'crop=140:500:215:385,pad=560:996:210:248:0x8a8f94', 'black')};${cut(1, strip('8:8:0:0', 0) + ',drawbox=c=0x8a8f94:t=fill', 'green')};${cut(2, strip('42:165:228:490', 259), 'blue')};${cut(3, strip('50:125:58:515', 255), 'white')};${cut(4, 'crop=170:520:640:380,pad=560:996:150:298:0x8a8f94', 'red')};[v0][v1][v2][v3][v4]concat=n=5`, film]);
 }
 const kids = [
   spawn('node', ['scripts/serve.mjs'], { env: { ...process.env, PORT, SINAL: `localhost:${SIGNAL}` }, stdio: 'ignore' }),
@@ -35,7 +35,7 @@ const onScreen = p => p.evaluate(() => {
   const v = document.querySelector('video'), c = new OffscreenCanvas(1, 1).getContext('2d');
   c.drawImage(v, v.videoWidth * .02, v.videoHeight * .01, 8, 8, 0, 0, 1, 1);
   const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
-  return r > 150 ? 'outrobraco' : b > 130 ? 'braco' : g > 80 ? 'parede' : 'adversario';
+  return r > 150 && g < 90 ? 'parecido' : r > 150 ? 'outrobraco' : b > 130 ? 'braco' : g > 80 ? 'parede' : 'adversario';
 });
 const until = async (p, who) => { for (let i = 0; i < 450 && await onScreen(p) !== who; i++) await p.waitForTimeout(150); assert.equal(await onScreen(p), who); };
 let ana, beto;
@@ -64,10 +64,11 @@ try {
   };
   const harm = {};
   await until(ana, 'adversario'); await ana.waitForTimeout(1200);
-  for (const who of ['parede', 'braco', 'outrobraco']) harm[who] = await volley(who);
+  for (const who of ['parede', 'braco', 'outrobraco', 'parecido']) harm[who] = await volley(who);
   console.log('dano por cena:', harm);
   assert.equal(harm.parede, 0, 'parede não é gente');
   assert.equal(harm.outrobraco, 0, 'o braço de outra pessoa não pode causar dano');
+  assert.equal(harm.parecido, 0, 'outra pessoa de roupa parecida não pode causar dano');
   assert.ok(harm.braco >= 9, 'o braço do adversário deveria levar dano');
   assert.equal(harm.braco % 9, 0, 'de raspão vale metade do tronco');
   // Quem leva o tiro sente uma vibração longa, que o próprio disparo não interrompe.

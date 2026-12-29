@@ -29,7 +29,8 @@ export class Limbs {
       const hit = await new Promise(done => { this.answer = done; this.worker.postMessage({ bitmaps, palette, light }, bitmaps); });
       const late = performance.now() - start > LIMB.late;
       // Aparelho lento demais: o acerto chegaria fora de hora e só atrapalharia o resto.
-      if (late && ++this.slow > 2) { this.worker?.terminate(); this.worker = null; this.ready = false; }
+      this.slow = late ? this.slow + 1 : 0;
+      if (this.slow > 2) { this.worker?.terminate(); this.worker = null; this.ready = false; }
       return hit && !late;
     } catch { return null; } finally { this.busy = false; this.answer = null; }
   }
