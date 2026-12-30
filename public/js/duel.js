@@ -9,8 +9,8 @@ import { say } from './voice.js';
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
 import { attitude, camera } from './camera.js';
-import { axes, bearing, crate, LEVEL, turnBy } from './ground.js';
-import { aimAt, strangerAt } from './aim.js';
+import { axes, bearing, crate, LEVEL, project, turnBy } from './ground.js';
+import { aimAt, inside, shifted, strangerAt } from './aim.js';
 import { DuelRules } from './duel-rules.js';
 import { recoil } from './solo.js';
 import * as hud from './hud.js';
@@ -60,12 +60,31 @@ export class Duel {
   get zooms() { return this.rules.weapon.zooms; }
   get left() { return this.rules.left; }
 
+  /** Quanto a imagem andou na tela entre duas direções da câmera, em relação ao menor lado do vídeo. */
+  drift(from, to) {
+    const p = from && to && project(to, from.forward), { videoWidth: vw, videoHeight: vh } = camera.video;
+    if (!p || !vw) return { x: 0, y: 0 };
+    const k = FIELD.focal * Math.max(vw, vh) / Math.min(vw, vh);
+    return { x: p.x * k, y: p.y * k };
+  }
+  /** Pessoas da última análise, no lugar em que aparecem com a câmera em cam. */
+  placed(cam = this.cam) {
+    const { boxes, crop } = this.detector, d = this.drift(this.detector.cam, cam);
+    return shifted(boxes, d.x / crop, d.y / crop);
+  }
   /** Só o adversário escaneado conta como alvo. */
-  target(boxes = this.detector.boxes.filter(b => b.foe)) {
+  target(boxes = this.placed().filter(b => b.foe)) {
     const { crop } = this.detector;
-    return aimAt(boxes, this.rules.weapon.tolerance / (this.mag ?? 1) / crop, crop); // a folga vale na tela, não na área analisada
+    return aimAt(boxes, this.rules.weapon.tolerance / (this.mag ?? 1) / crop, crop, this.rules.weapon.spread ? .22 : .06); // a folga vale na tela, não na área analisada
   }
   aim() { return this.detector.fresh ? this.target() : null; }
+  /** Números do reconhecimento, para a janela de pausa. */
+  get sight() {
+    const { ms } = this.detector, { videoWidth: w, videoHeight: h } = camera.video, best = this.identity.top;
+    return `${(ms / 1000).toFixed(1).replace('.', ',')} s por olhada, câmera ${w}×${h}, ${this.cam ? 'com' : 'sem'} sensor` + (best ? `, semelhança ${Math.round(best * 100)}%` : '');
+  }
+  /** Direção atual da câmera, ou null sem sensor. */
+  gaze() { const a = attitude(); return a && axes(a, a.screen); }
 
   press() { this.pressed = true; this.fire(); }
 
@@ -85,25 +104,28 @@ export class Duel {
     const target = this.aim();
     if (target) this.claim(target);
     else {
-      const shot = { at: performance.now(), weapon: this.weaponKey };
-      if (performance.now() < this.limb.until) this.claim(LIMB_HIT);
+      const shot = { at: performance.now(), weapon: this.weaponKey, cam: this.cam };
+      if (this.limbAimed) this.claim(LIMB_HIT);
       else { this.pending.push(shot); this.limb.next = 0; } // a análise pode estar atrasada em relação à tela
-      if (this.detector.fresh && this.target(this.detector.boxes)) hud.label(w / 2, h * .43, 'NÃO RECONHECIDO', '#ffffffb0');
+      if (this.detector.fresh && this.target(this.placed().filter(b => b.sure >= DETECTOR.minScore))) hud.label(w / 2, h * .43, 'NÃO RECONHECIDO', '#ffffffb0');
     }
     this.show();
   }
 
   /** Nova imagem analisada: confere tiros que ainda não tinham alvo. */
   review() {
-    this.identity.judge(this.detector.boxes, this.detector.crop);
+    this.identity.judge(this.detector.boxes, this.detector.crop, this.drift(this.judged, this.detector.cam));
+    this.judged = this.detector.cam;
     const now = performance.now(), at = this.detector.at;
     const waiting = this.pending;
     this.remember(now);
     this.pending = waiting.filter(s => !s.done && now - s.at < LIMB.wait + this.limbs.ms); // ainda pode ser um braço
     const ripe = waiting.filter(s => !s.done && at >= s.at && at - s.at < DETECTOR.grace);
-    if (!ripe.length) return;
-    const target = this.target();
-    if (target) for (const shot of ripe) { shot.done = true; this.claim(target, shot.weapon); }
+    // Cada tiro é conferido com a direção em que o celular estava ao atirar.
+    for (const shot of ripe) {
+      const target = this.target(this.placed(shot.cam).filter(b => b.foe));
+      if (target) { shot.done = true; this.claim(target, shot.weapon); }
+    }
   }
 
   remember(now) {
@@ -121,16 +143,25 @@ export class Duel {
     if (limb.busy || start < limb.next || this.frozen || this.rules.down || this.rules.foe.down || !foeSeen || start - foeSeen.at > LIMB.memory * 1000) return;
     // Outra pessoa bem visível na mira não é o adversário.
     if (start - this.strangerSeen < LIMB.wary || this.aim()) return;
+    // Adversário à vista: só procura um braço dentro da área dele, sem folga em volta. Ao lado do corpo é erro.
+    const foe = this.detector.fresh && this.placed().find(b => b.foe);
+    if (foe && !inside(foe, .5, .5, 0)) return;
     limb.busy = true;
+    const { cam } = this;
     const far = 1 / (this.mag ?? 1), side = Math.max(far / 3, foeSeen.size) * [1, .65, 1.4][limb.turn++ % 3];
-    const seen = await this.limbs.check(camera.video, Math.min(1, side), this.palette, foeSeen.light);
+    const seen = await this.limbs.check(camera.video, Math.min(1, side), this.palette, foeSeen.light, foe ? 0 : LIMB.slack);
     const now = performance.now();
     limb.busy = false;
-    limb.next = now + (this.pending.length ? 0 : Math.max(LIMB.gap, seen?.ms ?? 0));
+    limb.next = now + (this.pending.length ? 0 : Math.max(LIMB.gap, 2 * (seen?.ms ?? 0))); // em celular lento, a prioridade é achar o adversário inteiro
     if (!seen?.hit || this.gone || this.frozen || this.strangerSeen > start - LIMB.wary) return;
-    limb.until = now + LIMB.hold;
-    for (const s of this.pending) if (!s.done && start - s.at < LIMB.wait) { s.done = true; this.claim(LIMB_HIT, s.weapon); }
+    limb.until = now + LIMB.hold; limb.cam = cam;
+    for (const s of this.pending) if (!s.done && start - s.at < LIMB.wait && this.still(s.cam, cam)) { s.done = true; this.claim(LIMB_HIT, s.weapon); }
   }
+
+  /** O celular apontava para o mesmo lugar? Sem sensor, supõe que sim. */
+  still(a, b) { const d = this.drift(a, b); return Math.hypot(d.x, d.y) < LIMB.still * 1.4; }
+  /** Um braço visto agora há pouco ainda está na mira. */
+  get limbAimed() { return performance.now() < this.limb.until && this.still(this.limb.cam, this.cam); }
 
   /** weapon: a arma do disparo, que pode já ter sido trocada quando a confirmação chega. */
   claim({ zone, near }, weapon = this.weaponKey) { this.send({ t: 'hit', zone, near, w: weapon }); }
@@ -235,7 +266,7 @@ export class Duel {
   /** Sem combate nos últimos instantes: item novo não atrapalha a mira. */
   get calm() {
     const { t } = this.rules, { calm } = FIELD;
-    return t - this.lastShot > calm && t - this.damageAt > calm && !this.detector.boxes.length && !(performance.now() - this.foeSeen?.at < calm * 1000);
+    return t - this.lastShot > calm && t - this.damageAt > calm && !this.detector.boxes.some(b => b.sure >= DETECTOR.minScore) && !(performance.now() - this.foeSeen?.at < calm * 1000);
   }
 
   /** Item há mais tempo no campo sem ninguém achar; a arma rara passa na frente. */
@@ -249,7 +280,7 @@ export class Duel {
 
   async look() {
     this.lastLook = performance.now();
-    const { cam, lens } = this;
+    const { lens } = this, cam = this.cam ?? LEVEL;
     for (const { id } of this.items) if (!this.since.has(id)) this.since.set(id, this.rules.t);
     const stray = this.loose ? null : this.stray();
     const hit = await this.field.see('look', camera.video, { want: this.items.map(i => i.place), near: FIELD.near, close: FIELD.close, drop: !!stray, views: 8 });
@@ -276,10 +307,10 @@ export class Duel {
 
   /** Itens no chão: pega quem mira na caixa e toca no botão da mão. */
   frameItems(dt, mag) {
-    const r = this.rules, { w, h } = this.view, now = performance.now(), angles = attitude();
+    const r = this.rules, { w, h } = this.view, now = performance.now();
     if (this.keeper && !this.frozen && (this.keeper.tick(r.t) || r.t - this.lastList > 2)) this.listItems();
-    this.lens = !!angles; this.cam = angles ? axes(angles, angles.screen) : LEVEL;
-    if (now - this.lastLook > 200) this.look();
+    const cam = this.cam ?? LEVEL; this.lens = !!this.cam;
+    if (now - this.lastLook > Math.max(200, this.detector.ms)) this.look();
     let s = this.seen;
     const { videoWidth: vw, videoHeight: vh } = camera.video;
     if (s && (!this.items.some(i => i.id === s.id) || now - s.at > (s.shown ? 2 : 1) * FIELD.keep * 1000)) {
@@ -289,7 +320,7 @@ export class Duel {
     let aimed = false;
     if (s && vw) {
       s.yaw += turnBy(s.yaw, s.to) * (1 - Math.exp(-dt * (this.lens ? 2 : 9)));
-      const f = FIELD.focal * Math.max(vw, vh) * Math.max(w / vw, h / vh) * mag, box = crate(this.cam, s.yaw), c = box.centre;
+      const f = FIELD.focal * Math.max(vw, vh) * Math.max(w / vw, h / vh) * mag, box = crate(cam, s.yaw), c = box.centre;
       const x = c ? c.x * f : box.side * w, y = c ? c.y * f : h * .2;
       s.shown = !!c && Math.abs(x) < w / 2 && Math.abs(y) < h / 2;
       if (s.shown) {
@@ -352,16 +383,18 @@ export class Duel {
     if (r.t - this.lastReport > 1) this.report();
 
     const mag = this.mag = 1 + zoom * (this.view.zoomLevel - 1);
+    this.cam = this.gaze();
     this.seek();
-    this.detector.feed(camera.video, mag, true);
+    this.detector.feed(camera.video, mag, true, this.cam);
     view.aimX = w / 2; view.aimY = h / 2;
 
     // Pessoas detectadas, convertidas do quadrado analisado para a tela.
-    const target = this.aim(), { videoWidth: vw, videoHeight: vh } = camera.video;
+    const people = this.placed(), target = this.detector.fresh ? this.target(people.filter(b => b.foe)) : null, { videoWidth: vw, videoHeight: vh } = camera.video;
     if (this.detector.fresh && vw) {
       const side = Math.min(vw, vh) * this.detector.crop * Math.max(w / vw, h / vh) * mag;
       const toX = v => w / 2 + (v - .5) * side, toY = v => h / 2 + (v - .5) * side;
-      for (const b of this.detector.boxes) {
+      for (const b of people) {
+        if (!b.foe && b.sure < DETECTOR.minScore) continue; // vulto que não é o adversário
         if (b.foe) { this.foeBox = { h: b.h * side }; bodyFlash(hud.ctx, toX(b.x), toY(b.y), b.w * side, b.h * side, this.hitColor, r.t - this.hitAt); }
         hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, ZONES[target?.zone], !b.foe);
       }
@@ -374,7 +407,7 @@ export class Duel {
     drawImpacts(hud.ctx, dt);
     hud.drawEffects(dt, muzzle);
     hud.damageFlash(r.t - this.damageAt, this.damage);
-    const limb = !target && performance.now() < this.limb.until;
+    const limb = !target && this.limbAimed;
     if (limb && !r.down) hud.tag(w / 2, h / 2 - 46, 'RASPÃO NA MIRA');
     if (!r.down) hud.reticle(w / 2, h / 2, !!target || limb, zoom, r.weapon.spread);
 

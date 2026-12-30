@@ -4,14 +4,14 @@ import { FilesetResolver, ImageSegmenter } from '../vendor/mediapipe-1.5.0/visio
 import { limbAt } from './appearance.js';
 
 let segmenter, ctx;
-function analyse(bitmap, palette, light) {
+function analyse(bitmap, palette, light, slack) {
   const size = 256;
   ctx ??= new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
   ctx.drawImage(bitmap, 0, 0, size, size);
   let found = false;
   segmenter.segment(ctx.canvas, ({ confidenceMasks: m }) => {
     const [, hair, body, face, cloth] = m.map(k => k.getAsFloat32Array());
-    found = limbAt({ rgba: ctx.getImageData(0, 0, size, size).data, size, hair, body, face, cloth }, palette, light);
+    found = limbAt({ rgba: ctx.getImageData(0, 0, size, size).data, size, hair, body, face, cloth }, palette, light, slack);
   });
   return found;
 }
@@ -30,7 +30,7 @@ onmessage = async ({ data }) => {
     return;
   }
   let hit = false;
-  try { hit = analyse(data.bitmap, data.palette, data.light); } catch (e) { console.warn('Parte do corpo:', e); }
+  try { hit = analyse(data.bitmap, data.palette, data.light, data.slack); } catch (e) { console.warn('Parte do corpo:', e); }
   data.bitmap.close();
   postMessage({ hit });
 };

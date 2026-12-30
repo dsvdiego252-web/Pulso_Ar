@@ -167,7 +167,7 @@ const results = (headline, rows) => [
 const lobby = new Lobby({
   async prepare() {
     unlock(); primeVoice();
-    if (field.count) startMotion(); // os itens ficam presos ao chão; só vale dentro do toque, antes da tela cheia
+    startMotion(); // prende os itens ao chão e corrige a mira quando o celular gira; só vale dentro do toque, antes da tela cheia
     enterFullscreen();
     useCamera = true; gyro = false;
     const vision = Promise.all([detector.load(), stage.loadWeapon(lobby.weapon)]).then(() => null, e => e);
@@ -247,7 +247,7 @@ function openLobby(code) { unlock(); lobby.show(code); }
 function quitDuel() { lobby.reset(); home(); }
 function askQuit() {
   // O duelo não pausa: o adversário continua jogando.
-  popup('Sair do duelo?', [p('A partida continua enquanto esta janela estiver aberta.'), el('small', { textContent: `Tiro em braço à mostra: ${limbs.status}.` })], [['Voltar ao duelo', closePopup], ['Sair da partida', quitDuel]]);
+  popup('Sair do duelo?', [p('A partida continua enquanto esta janela estiver aberta.'), el('small', { textContent: `Reconhecimento: ${game.sight}. Tiro em braço à mostra: ${limbs.status}.` })], [['Voltar ao duelo', closePopup], ['Sair da partida', quitDuel]]);
 }
 function startRound(round = 1) {
   clearInterval(rest);

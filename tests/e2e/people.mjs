@@ -61,6 +61,17 @@ try {
   assert.ok(await hp() < before, 'o adversário escaneado deveria levar dano');
   await ana.screenshot({ path: `${out}/pessoa-certa.png` });
 
+  // O celular gira para o lado: a mira apaga na hora, sem esperar a análise seguinte da câmera.
+  const turn = alpha => ana.evaluate(a => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: a, beta: 90, gamma: 0 })), alpha);
+  const moved = await ana.evaluate(async () => {
+    const [{ aimAt, shifted }, { axes, project }] = await Promise.all([import('./js/aim.js'), import('./js/ground.js')]);
+    const a = axes({ a: 0, b: Math.PI / 2, g: 0 }), b = axes({ a: -.2, b: Math.PI / 2, g: 0 }), p = project(b, a.forward);
+    const box = { x: .4, y: .2, w: .2, h: .7 };
+    return [!!aimAt([box], .035), !!aimAt(shifted([box], p.x * 1.37, p.y * 1.37), .035), p.x < 0];
+  });
+  assert.deepEqual(moved, [true, false, true]); // girou para a direita: a pessoa vai para a esquerda
+  await turn(0);
+
   // De longe, com a luneta no segundo nível.
   await until(ana, 'longe');
   await ana.waitForFunction(() => document.getElementById('downed').hidden);
@@ -79,6 +90,7 @@ try {
   await tilt(0, 9.8); assert.deepEqual(await ana.evaluate(() => window.locks), []);
   await tilt(9.7, .5); assert.deepEqual(await ana.evaluate(() => window.locks), ['landscape-primary']);
   await ana.click('#turn'); assert.equal(await ana.evaluate(() => window.locks.at(-1)), 'landscape');
+  await ana.click('#pause'); assert.match(await ana.textContent('#desc'), /Reconhecimento: \d,\d s por olhada, câmera \d+×\d+, (com|sem) sensor, semelhança \d+%/);
   assert.deepEqual(errors, []);
   console.log('Pessoas completo: só o adversário escaneado leva dano, e a tela gira.');
 } catch (e) {

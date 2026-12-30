@@ -6,6 +6,7 @@ import { LIMB } from './config.js';
 const PARTS = [[.02, .13, .13], [.18, .34, .24], [.34, .5, .24], [.53, .7, .2], [.7, .88, .2]];
 const NL = 5, NC = 7, BINS = NL * NC * NC;
 export const LENGTH = PARTS.length * BINS;
+const PALE = 25; // tira a cor de tons muito escuros, onde ela é só ruído
 const SAMPLES = 9; // pontos por lado em cada faixa
 
 /** Posição suave em `n` caixinhas: devolve [índice, peso do próximo]. */
@@ -26,15 +27,22 @@ function tally(sum, r, g, b, l, gain, d) {
  * @param light       brilho médio da imagem (0 a 255), para comparar claro e escuro sob luzes diferentes
  */
 export function describe(rgba, w, h, box, light) {
-  const out = new Float32Array(LENGTH), gain = 110 / Math.max(40, light);
+  const out = new Float32Array(LENGTH), gain = 110 / Math.max(12, light);
+  const blur = Math.min(6, Math.max(1, Math.round(box.w / 40))), step = Math.max(1, blur >> 1);
   PARTS.forEach(([top, bottom, half], part) => {
     let total = 0;
     const base = part * BINS, sum = new Float32Array(BINS);
     for (let i = 0; i < SAMPLES; i++) for (let j = 0; j < SAMPLES; j++) {
       const x = Math.round(box.x + box.w * (.5 - half + 2 * half * (j + .5) / SAMPLES)), y = Math.round(box.y + box.h * (top + (bottom - top) * (i + .5) / SAMPLES));
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
-      const k = (y * w + x) * 4, r = rgba[k], g = rgba[k + 1], b = rgba[k + 2], l = (r + g + b) / 3, d = l + 25;
-      tally(sum, r, g, b, l, gain, d);
+      // Média da vizinhança: o grão das câmeras simples e do escuro inventa cores em um ponto só.
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let v = Math.max(0, y - blur); v <= Math.min(h - 1, y + blur); v += step) for (let u = Math.max(0, x - blur); u <= Math.min(w - 1, x + blur); u += step) {
+        const k = (v * w + u) * 4; r += rgba[k]; g += rgba[k + 1]; b += rgba[k + 2]; n++;
+      }
+      r /= n; g /= n; b /= n;
+      const l = (r + g + b) / 3;
+      tally(sum, r, g, b, l, gain, l + PALE / gain);
       total++;
     }
     if (total > SAMPLES) for (let c = 0; c < BINS; c++) out[base + c] = Math.sqrt(sum[c] / total);
@@ -73,27 +81,27 @@ export function paletteOf(profile) {
  * cabelo, pele do corpo, rosto ou roupa. A roupa precisa ter as cores dele; pele sozinha não diz de quem é e vale.
  * Sem palette (jogo sem escanear), qualquer pessoa vale.
  */
-export function limbAt(image, palette, light) {
-  const { sure, skin, clothes, same } = limbLook(image, palette, light);
+export function limbAt(image, palette, light, slack) {
+  const { sure, skin, clothes, same } = limbLook(image, palette, light, slack);
   if (sure < LIMB.sure) return false;
   if (!palette) return true;
   return clothes < 20 || skin > clothes * 2 ? skin >= 20 : same >= LIMB.same;
 }
 
 /** Medidas em volta da mira: certeza de haver gente (0 a 1), pontos de pele e de roupa, e quanto da roupa tem as cores do adversário (0 a 1). */
-export function limbLook({ rgba, size, hair, body, face, cloth }, palette, light) {
-  const mid = size / 2, at = i => hair[i] + body[i] + face[i] + cloth[i], { slack } = LIMB;
+export function limbLook({ rgba, size, hair, body, face, cloth }, palette, light, slack = LIMB.slack) {
+  const mid = size / 2, at = i => hair[i] + body[i] + face[i] + cloth[i];
   let sure = 0;
   for (let v = -slack; v <= slack; v += 4) for (let u = -slack; u <= slack; u += 4) {
     let sum = 0;
     for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) sum += at((mid + v + y) * size + mid + u + x);
     sure = Math.max(sure, sum / 25);
   }
-  const sum = new Float32Array(BINS), gain = 110 / Math.max(40, light), reach = Math.round(size * .16);
+  const sum = new Float32Array(BINS), gain = 110 / Math.max(12, light), reach = Math.round(size * .16);
   let clothes = 0, skin = 0, same = 0;
   for (let y = mid - reach; y <= mid + reach; y += 2) for (let x = mid - reach; x <= mid + reach; x += 2) {
     const i = y * size + x;
-    if (cloth[i] > LIMB.sure) { const k = i * 4, r = rgba[k], g = rgba[k + 1], b = rgba[k + 2], l = (r + g + b) / 3; tally(sum, r, g, b, l, gain, l + 25); clothes++; }
+    if (cloth[i] > LIMB.sure) { const k = i * 4, r = rgba[k], g = rgba[k + 1], b = rgba[k + 2], l = (r + g + b) / 3; tally(sum, r, g, b, l, gain, l + PALE / gain); clothes++; }
     else if (body[i] + face[i] > LIMB.sure) skin++;
   }
   if (palette && clothes) for (let c = 0; c < BINS; c++) same += sum[c] / clothes * Math.min(1, palette[c] / .08);

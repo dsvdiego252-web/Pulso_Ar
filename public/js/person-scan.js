@@ -2,6 +2,7 @@
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
 import { camera } from './camera.js';
+import { DETECTOR } from './config.js';
 import { cutBottom, cutTop } from './aim.js';
 
 const SIDES = ['de frente', 'de lado', 'de costas', 'do outro lado'], SHOTS = 5, TURN = 2600, GAP = 160;
@@ -31,7 +32,7 @@ export class PersonScan {
 
   look() {
     if (this.over) return;
-    const now = performance.now(), people = this.detector.boxes, side = SIDES[this.side];
+    const now = performance.now(), people = this.detector.boxes.filter(b => b.sure >= DETECTOR.minScore), side = SIDES[this.side];
     // O adversário é quem está no centro e maior.
     const one = people.filter(b => Math.abs(b.x + b.w / 2 - .5) < .3).sort((a, b) => b.h - a.h)[0];
     const crowd = one && people.some(b => b !== one && b.h > one.h * .6);

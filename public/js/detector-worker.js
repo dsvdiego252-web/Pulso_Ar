@@ -25,7 +25,7 @@ onmessage = async ({ data }) => {
       const files = await FilesetResolver.forVisionTasks(new URL('../vendor/mediapipe-1.5.0', import.meta.url).href, true);
       detector = await ObjectDetector.createFromOptions(files, {
         baseOptions: { modelAssetPath: new URL('../models/efficientdet_lite0.tflite', import.meta.url).href, delegate: 'CPU' },
-        runningMode: 'IMAGE', scoreThreshold: DETECTOR.minScore, maxResults: 4, categoryAllowlist: ['person'],
+        runningMode: 'IMAGE', scoreThreshold: DETECTOR.faint, maxResults: 6, categoryAllowlist: ['person'],
       });
       postMessage({ ready: true });
     } catch (e) { postMessage({ error: String(e?.message ?? e) }); }
@@ -36,7 +36,7 @@ onmessage = async ({ data }) => {
   try {
     const size = bitmap.width;
     boxes = detector.detect(bitmap).detections.map(({ boundingBox: b, categories }) => ({
-      x: b.originX / size, y: b.originY / size, w: b.width / size, h: b.height / size, score: categories[0].score,
+      x: b.originX / size, y: b.originY / size, w: b.width / size, h: b.height / size, sure: categories[0].score, // certeza de ser uma pessoa
     }));
     if (boxes.length) looks(bitmap, boxes);
   } catch (e) { postMessage({ warn: String(e?.message ?? e) }); }

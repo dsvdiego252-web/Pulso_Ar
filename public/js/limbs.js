@@ -25,13 +25,13 @@ export class Limbs {
    * side: lado do quadrado analisado, em relação ao menor lado da câmera.
    * @returns { hit, ms }, ou null se não deu para olhar. Celular lento só demora mais: nunca desliga.
    */
-  async check(video, side, palette, light) {
+  async check(video, side, palette, light, slack) {
     if (!this.ready || this.busy || !video.videoWidth) return null;
     this.busy = true;
     const { videoWidth: vw, videoHeight: vh } = video, start = performance.now(), px = Math.min(vw, vh) * side;
     try {
       const bitmap = await createImageBitmap(video, (vw - px) / 2, (vh - px) / 2, px, px, { resizeWidth: SIZE, resizeHeight: SIZE });
-      const hit = await new Promise(done => { this.answer = done; this.worker.postMessage({ bitmap, palette, light }, [bitmap]); });
+      const hit = await new Promise(done => { this.answer = done; this.worker.postMessage({ bitmap, palette, light, slack }, [bitmap]); });
       return { hit, ms: this.ms = performance.now() - start };
     } catch { return null; } finally { this.busy = false; this.answer = null; }
   }

@@ -61,13 +61,14 @@ export const SOLO = {
 };
 
 export const DETECTOR = {
-  minScore: .38,
+  minScore: .38,      // certeza mínima de que é uma pessoa
+  faint: .2,          // de longe ou tremida: vale só se as cores forem do adversário
   maxAge: 350,        // ms: detecção mais velha que isso não vale para acertar
   grace: 300,         // ms: um tiro pode ser confirmado pela análise seguinte
   same: .72,          // semelhança mínima com o adversário escaneado (0 a 1): menor aceita mais, maior confunde menos
-  keep: .08,          // folga de semelhança para quem já vinha sendo reconhecido
+  keep: .12,          // folga de semelhança para quem já vinha sendo reconhecido
   guess: .06,         // semelhança a mais exigida de quem aparece só em parte
-  boost: 1.6,         // quanto a análise pode aproximar além do que a tela mostra, para achar quem está longe
+  boost: 2.2,         // quanto a análise pode aproximar além do que a tela mostra, para achar quem está longe
   nearSize: .62,      // altura do alvo, em fração da imagem, para contar como "perto"
 };
 
@@ -76,11 +77,12 @@ export const LIMB = {
   memory: 30,         // segundos desde que o adversário foi visto; depois disso, não procura mais
   stranger: .65,      // pedaço de pessoa perto da mira com semelhança menor que esta é de outra
   wary: 700,          // ms sem raspão depois de ver outra pessoa perto da mira
-  sure: .3,           // quanto a mira precisa estar sobre pele ou roupa (0 a 1)
-  slack: 16,          // folga em volta da mira, em pontos de uma imagem de 256
+  sure: .35,          // quanto a mira precisa estar sobre pele ou roupa (0 a 1)
+  slack: 10,          // folga em volta da mira, em pontos de uma imagem de 256
   same: .7,           // quanto da roupa precisa ter as cores do adversário (0 a 1)
   hold: 700,          // ms que um braço visto continua valendo depois da resposta
   wait: 1500,         // ms que um tiro espera a confirmação
+  still: .05,         // giro do celular (radianos) que desfaz um braço visto
   gap: 250,           // ms de descanso entre uma procura e outra
 };
 

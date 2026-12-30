@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { partial, aimAt, bodyOf, headOf } from '../../public/js/aim.js';
+import { partial, aimAt, bodyOf, headOf, shifted } from '../../public/js/aim.js';
 import { nextCrop } from '../../public/js/detector.js';
 import { cleanCode, newCode } from '../../public/js/net.js';
 
@@ -14,9 +14,11 @@ test('mira no topo da caixa acerta a cabeça', () => {
   assert.equal(aimAt([{ x: .4, y: .46, w: .2, h: .5 }], .02).zone, 'head');
 });
 test('fora da pessoa erra; a folga da arma amplia o acerto', () => {
-  const beside = { x: .55, y: .2, w: .2, h: .7 };
+  const beside = { x: .52, y: .2, w: .2, h: .7 };
   assert.equal(aimAt([beside], .02), null);
-  assert.ok(aimAt([beside], .11));
+  assert.ok(aimAt([beside], .11, 1, .22));
+  // Mesmo a arma mais folgada não acerta quem está a um palmo de distância da mira.
+  assert.equal(aimAt([{ ...beside, x: .56 }], .15, 1, .22), null);
   assert.equal(aimAt([], .5), null);
 });
 test('com zoom, tamanho aparente não vira "perto"', () => {
@@ -51,6 +53,16 @@ test('cabeça de longe: vale com a mira um pouco acima ou ao lado', () => {
   assert.equal(aimAt(far(0, -.06), .035).zone, 'body');
   assert.equal(aimAt(far(0, .05), .01), null);          // bem acima: errou
 });
+test('cantos vazios da caixa não são o corpo', () => {
+  assert.equal(aimAt([{ x: .49, y: .4, w: .3, h: .7 }], .035), null);  // ao lado da cabeça, acima do ombro
+  assert.equal(aimAt([{ x: .47, y: -.15 + .2, w: .3, h: .5 }], .035), null); // ao lado das pernas
+  assert.ok(aimAt([{ x: .43, y: .25, w: .3, h: .7 }], .035));          // braço junto ao corpo
+});
+test('a imagem analisada é antiga: desconta o quanto a câmera girou', () => {
+  const [moved] = shifted([body], .3, 0);
+  assert.equal(aimAt([moved], .035), null);
+  assert.equal(moved.from, body);
+});
 test('cabeça na mira ganha de outra pessoa ao lado', () => {
   const foe = { x: .45, y: .48, w: .1, h: .3 }, beside = { x: .51, y: .3, w: .14, h: .4 };
   assert.equal(aimAt([beside, foe], .035).box, foe);
@@ -61,7 +73,7 @@ test('quem aparece só da cintura para cima ganha hipóteses de corpo inteiro', 
 });
 test('a análise se ajusta à distância da pessoa', () => {
   const far = nextCrop([{ x: .47, y: .42, w: .06, h: .16 }], 1, 1);
-  assert.ok(far < .7 && far >= 1 / 1.6 - 1e-9);
+  assert.ok(far < .7 && far >= 1 / 2.2 - 1e-9);
   assert.ok(nextCrop([{ x: .47, y: .42, w: .06, h: .16 }], 1, 3) < .3); // com luneta aproxima mais
   assert.equal(nextCrop([{ x: .3, y: .02, w: .4, h: .96 }], .3, 5), .3 * 1.5); // cortada: abre
   assert.equal(nextCrop([{ x: .05, y: .4, w: .06, h: .16 }], 1, 1), 1); // na beirada: não perde de vista
