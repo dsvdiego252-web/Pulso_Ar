@@ -4,6 +4,7 @@ Laser tag em realidade aumentada no navegador do celular. Dois jogadores se enfr
 
 ## Modos
 
+- **Times, até 2 contra 2:** até quatro celulares na mesma sala, também em 2 contra 1. Quem cria monta os times. Vence a rodada o time com 5 abates primeiro ou mais abates em 90 segundos. Tiro no parceiro não conta.
 - **Duelo 1 contra 1:** um jogador cria a sala, o outro entra pelo QR, pelo link ou pelo código. Melhor de 3 rodadas: vence a rodada quem fizer 3 abates primeiro ou tiver mais em 75 segundos.
 - **Solo com câmera:** drones cercam o jogador por 60 segundos. Gire o celular para mirar.
 - **Treino:** o mesmo solo, sem câmera, tocando nos drones.
@@ -52,7 +53,9 @@ Abra http://localhost:5173. No celular, a câmera só funciona em endereço **ht
 
 **Rede.** A sala usa duas vias ao mesmo tempo. A preferida é a ligação direta entre os celulares (WebRTC), apresentada pelo servidor público do [PeerJS](https://peerjs.com). Se a rede impedir, a partida segue por retransmissão em servidores MQTT públicos (`relay.js`), cifrada com uma chave derivada do código da sala. São serviços gratuitos, sem garantia de disponibilidade; para muitos jogadores, vale hospedar os próprios (`RELAYS` em `config.js`, `endpoints` em `net.js` e a CSP em `vercel.json` e `index.html`).
 
-**Quem é o adversário.** Antes do duelo, cada um escaneia o outro por quatro lados (`person-scan.js`). `appearance.js` resume as cores por faixa do corpo, sem usar o rosto nem guardar imagem, e `identity.js` decide qual pessoa vale como alvo. O resumo fica só no aparelho e some ao sair da sala. `DETECTOR.same` ajusta o rigor. Em vídeos reais de rua, com a luz alterada, o limiar 0,72 aceitou a pessoa certa em 92% dos quadros e outra pessoa em 6%. Roupas parecidas ainda confundem. O escaneamento exige o corpo inteiro: com o corpo cortado, o acerto medido caía de 93% para 34%. Quando a borda da imagem corta alguém na partida, `aim.js` estima a altura que falta, e `detector.js` aproxima ou afasta a área analisada conforme a distância.
+**Quem é o adversário.** Antes do duelo, cada um escaneia o outro por quatro lados (`person-scan.js`). `appearance.js` resume as cores por faixa do corpo, sem usar o rosto nem guardar imagem, e `identity.js` decide qual pessoa vale como alvo. No 1 contra 1 o resumo fica só no aparelho; em times ele vai para os celulares da mesma sala, para cada pessoa ser escaneada uma vez só. Some ao sair da sala. `DETECTOR.same` ajusta o rigor. Em vídeos reais de rua, com a luz alterada, o limiar 0,72 aceitou a pessoa certa em 92% dos quadros e outra pessoa em 6%. Roupas parecidas ainda confundem. O escaneamento exige o corpo inteiro: com o corpo cortado, o acerto medido caía de 93% para 34%. Quando a borda da imagem corta alguém na partida, `aim.js` estima a altura que falta, e `detector.js` aproxima ou afasta a área analisada conforme a distância.
+
+**Times.** Quem cria a sala fica no centro: os convidados falam só com ele, que repassa aos demais (`net.js`). Cada celular manda na própria vida, e o placar é a soma de abates de cada lado (`TEAM`, no `config.js`). Se um convidado cai, os outros continuam; se quem criou a sala sai, a partida acaba. Na dúvida entre um adversário e o parceiro (`TEAM.margin`), o tiro não conta. A sala avisa quando duas roupas de times opostos se confundem (`TEAM.alike`).
 
 **Parte do corpo à mostra.** A detecção de pessoas não vê um braço sozinho. Quando um tiro sai sem alvo, `limbs.js` separa pele e roupa do fundo em volta da mira e confere as cores com o adversário escaneado. Vale como tiro de raspão, com metade do dano, e só até 15 segundos depois de ele ter sido visto. Pele sozinha não diz de quem é. Os ajustes ficam em `LIMB`, no `config.js`.
 

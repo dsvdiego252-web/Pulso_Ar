@@ -107,3 +107,16 @@ export function limbLook({ rgba, size, hair, body, face, cloth }, palette, light
   if (palette && clothes) for (let c = 0; c < BINS; c++) same += sum[c] / clothes * Math.min(1, palette[c] / .08);
   return { sure, skin, clothes, same };
 }
+
+/** Aparências em texto, para passar aos celulares do mesmo jogo, e de volta. */
+export function pack(looks) {
+  let text = '';
+  for (const look of looks) for (const v of look) text += String.fromCharCode(Number.isNaN(v) ? 255 : Math.min(254, Math.round(v * 254)));
+  return btoa(text);
+}
+export function unpack(text) {
+  let raw;
+  try { raw = atob(text); } catch { return null; }
+  if (!raw.length || raw.length % LENGTH || raw.length > LENGTH * 40) return null;
+  return Array.from({ length: raw.length / LENGTH }, (_, n) => Float32Array.from({ length: LENGTH }, (_, i) => { const v = raw.charCodeAt(n * LENGTH + i); return v === 255 ? NaN : v / 254; }));
+}

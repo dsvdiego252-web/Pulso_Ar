@@ -21,15 +21,17 @@ const LIMB_HIT = { zone: 'limb', near: false };
 const ZONES = { head: 'CABEÇA', body: 'TRONCO', legs: 'PERNAS' };
 
 export class Duel {
-  constructor(view, { room, detector, limbs, weapon, foe, onhint, field = null, profile = null, round = 1 }) {
-    Object.assign(this, { view, room, detector, limbs, onhint, field, round, foeName: foe.name });
+  /** others: [{ id, name, weapon, ally, looks }], os demais jogadores; team: times em vez de 1 contra 1. */
+  constructor(view, { room, detector, limbs, weapon, others, team = false, onhint, field = null, round = 1 }) {
+    const foes = others.filter(p => !p.ally), mates = others.filter(p => p.ally);
+    Object.assign(this, { view, room, detector, limbs, onhint, field, round, team, others, foeName: foes.map(p => p.name).join(' e ') });
     this.hitAt = -5; this.hitColor = '#fff'; this.said = new Set(); this.beat = 0;
-    this.rules = new DuelRules({ host: room.host, weapon, foeWeapon: foe.weapon, field: !!field });
-    this.identity = new Identity(profile);
-    this.palette = paletteOf(profile);
+    this.rules = new DuelRules({ host: room.host, id: room.id, weapon, foes, mates, team, field: !!field });
+    this.identity = new Identity(others);
+    this.palettes = new Map(foes.map(p => [p.id, paletteOf(p.looks)])); // cores da roupa de cada adversário
     this.strangerSeen = -Infinity;
     this.limb = { at: -Infinity, until: 0, next: 0, turn: 0 }; // última vez que um braço ou uma perna esteve na mira
-    this.foeSeen = null;     // última vez que o adversário apareceu: { at, size, light }
+    this.foeSeen = null;     // última vez que o adversário apareceu: { at, size, light, who }
     this.keeper = field && room.host ? new ItemKeeper(field.count) : null;
     this.items = []; this.seen = null; this.lastLook = 0; this.lastList = -10;
     this.asked = -10; this.given = new Map(); this.taken = new Set();
@@ -46,12 +48,21 @@ export class Duel {
     hud.clearEffects();
     detector.reset();
     detector.onresult = () => this.review();
-    $('foeName').textContent = foe.name;
+    // Etiquetas com nome e vida: adversários à direita, parceiro à esquerda.
+    this.cards = [['foeBox', foes[0]], ['foeBox2', foes[1]], ['mateBox', mates[0]]].map(([box, p]) => { $(box).hidden = !p; return p && { box: $(box), id: p.id, name: p.name }; }).filter(Boolean);
+    for (const { box, name } of this.cards) box.querySelector('span').textContent = name;
     this.show();
   }
 
-  /** Toda mensagem leva a rodada: as atrasadas da rodada anterior são ignoradas. */
-  send(msg) { this.room.send({ ...msg, r: this.round }); }
+  /** Toda mensagem leva a rodada: as atrasadas da rodada anterior são ignoradas. Sem `to`, vai para todos. */
+  send(msg, to) { this.room.send({ ...msg, r: this.round }, to); }
+  nameOf(id) { return this.others.find(p => p.id === id)?.name ?? 'Rival'; }
+  isMate(id) { return !!this.others.find(p => p.id === id)?.ally; }
+  /** Um parceiro na frente do adversário recebe o tiro no lugar dele. */
+  behindMate(hit, boxes, tolerance, crop) {
+    const mate = this.team && aimAt(boxes.filter(b => b.ally), tolerance, crop);
+    return !!mate && mate.box.h > hit.box.h;
+  }
   /** Aviso falado uma vez por rodada. */
   once(key, run) { if (!this.said.has(key)) { this.said.add(key); run(); } }
 
@@ -72,10 +83,11 @@ export class Duel {
     const { boxes, crop } = this.detector, d = this.drift(this.detector.cam, cam);
     return shifted(boxes, d.x / crop, d.y / crop);
   }
-  /** Só o adversário escaneado conta como alvo. */
-  target(boxes = this.placed().filter(b => b.foe)) {
-    const { crop } = this.detector;
-    return aimAt(boxes, this.rules.weapon.tolerance / (this.mag ?? 1) / crop, crop, this.rules.weapon.spread ? .22 : .06); // a folga vale na tela, não na área analisada
+  /** Só o adversário escaneado conta como alvo. any: qualquer pessoa à vista, para saber em quem a mira está. */
+  target(boxes = this.placed(), any = false) {
+    const { crop } = this.detector, tolerance = this.rules.weapon.tolerance / (this.mag ?? 1) / crop; // a folga vale na tela, não na área analisada
+    const hit = aimAt(any ? boxes : boxes.filter(b => b.foe), tolerance, crop, this.rules.weapon.spread ? .22 : .06);
+    return hit && !any && this.behindMate(hit, boxes, tolerance, crop) ? null : hit;
   }
   aim() { return this.detector.fresh ? this.target() : null; }
   /** Números do reconhecimento, para a janela de pausa. */
@@ -105,9 +117,10 @@ export class Duel {
     if (target) this.claim(target);
     else {
       const shot = { at: performance.now(), weapon: this.weaponKey, cam: this.cam };
-      if (this.limbAimed) this.claim(LIMB_HIT);
+      if (this.limbAimed) this.claim(this.limb.hit);
       else { this.pending.push(shot); this.limb.next = 0; } // a análise pode estar atrasada em relação à tela
-      if (this.detector.fresh && this.target(this.placed().filter(b => b.sure >= DETECTOR.minScore))) hud.label(w / 2, h * .43, 'NÃO RECONHECIDO', '#ffffffb0');
+      const seen = this.detector.fresh && this.target(this.placed().filter(b => b.sure >= DETECTOR.minScore), true);
+      if (seen) hud.label(w / 2, h * .43, ...(seen.box.ally ? ['É DO SEU TIME', '#38e8ff'] : ['NÃO RECONHECIDO', '#ffffffb0']));
     }
     this.show();
   }
@@ -123,15 +136,16 @@ export class Duel {
     const ripe = waiting.filter(s => !s.done && at >= s.at && at - s.at < DETECTOR.grace);
     // Cada tiro é conferido com a direção em que o celular estava ao atirar.
     for (const shot of ripe) {
-      const target = this.target(this.placed(shot.cam).filter(b => b.foe));
+      const target = this.target(this.placed(shot.cam));
       if (target) { shot.done = true; this.claim(target, shot.weapon); }
     }
   }
 
   remember(now) {
-    if (this.palette && strangerAt(this.detector.boxes, LIMB.stranger)) this.strangerSeen = now;
-    const b = this.detector.boxes.find(b => b.foe);
-    if (b) this.foeSeen = { at: now, size: Math.max(b.h, b.w * 2) * this.detector.crop, light: b.light ?? 110 };
+    if (this.palettes.get(this.foeSeen?.who) && strangerAt(this.detector.boxes, LIMB.stranger)) this.strangerSeen = now;
+    // Com dois adversários à vista, vale o mais perto do centro.
+    const b = this.detector.boxes.filter(b => b.foe).sort((a, b) => Math.abs(a.x + a.w / 2 - .5) - Math.abs(b.x + b.w / 2 - .5))[0];
+    if (b) this.foeSeen = { at: now, size: Math.max(b.h, b.w * 2) * this.detector.crop, light: b.light ?? 110, who: b.who };
   }
 
   /**
@@ -140,7 +154,7 @@ export class Duel {
    */
   async seek() {
     const { foeSeen, limb } = this, start = performance.now();
-    if (limb.busy || start < limb.next || this.frozen || this.rules.down || this.rules.foe.down || !foeSeen || start - foeSeen.at > LIMB.memory * 1000) return;
+    if (limb.busy || start < limb.next || this.frozen || this.rules.down || !foeSeen || this.rules.other(foeSeen.who)?.down || start - foeSeen.at > LIMB.memory * 1000) return;
     // Outra pessoa bem visível na mira não é o adversário.
     if (start - this.strangerSeen < LIMB.wary || this.aim()) return;
     // Adversário à vista: só procura um braço dentro da área dele, sem folga em volta. Ao lado do corpo é erro.
@@ -149,13 +163,13 @@ export class Duel {
     limb.busy = true;
     const { cam } = this;
     const far = 1 / (this.mag ?? 1), side = Math.max(far / 3, foeSeen.size) * [1, .65, 1.4][limb.turn++ % 3];
-    const seen = await this.limbs.check(camera.video, Math.min(1, side), this.palette, foeSeen.light, foe ? 0 : LIMB.slack);
+    const seen = await this.limbs.check(camera.video, Math.min(1, side), this.palettes.get(foeSeen.who) ?? null, foeSeen.light, foe ? 0 : LIMB.slack);
     const now = performance.now();
     limb.busy = false;
     limb.next = now + (this.pending.length ? 0 : Math.max(LIMB.gap, 2 * (seen?.ms ?? 0))); // em celular lento, a prioridade é achar o adversário inteiro
     if (!seen?.hit || this.gone || this.frozen || this.strangerSeen > start - LIMB.wary) return;
-    limb.until = now + LIMB.hold; limb.cam = cam;
-    for (const s of this.pending) if (!s.done && start - s.at < LIMB.wait && this.still(s.cam, cam)) { s.done = true; this.claim(LIMB_HIT, s.weapon); }
+    limb.until = now + LIMB.hold; limb.cam = cam; limb.hit = { ...LIMB_HIT, box: { who: foeSeen.who } };
+    for (const s of this.pending) if (!s.done && start - s.at < LIMB.wait && this.still(s.cam, cam)) { s.done = true; this.claim(limb.hit, s.weapon); }
   }
 
   /** O celular apontava para o mesmo lugar? Sem sensor, supõe que sim. */
@@ -164,7 +178,7 @@ export class Duel {
   get limbAimed() { return performance.now() < this.limb.until && this.still(this.limb.cam, this.cam); }
 
   /** weapon: a arma do disparo, que pode já ter sido trocada quando a confirmação chega. */
-  claim({ zone, near }, weapon = this.weaponKey) { this.send({ t: 'hit', zone, near, w: weapon }); }
+  claim({ zone, near, box }, weapon = this.weaponKey) { this.send({ t: 'hit', zone, near, w: weapon }, box.who); }
 
   reload() {
     if (this.frozen || !this.rules.reload()) return false;
@@ -180,17 +194,17 @@ export class Duel {
   }
   shield() { if (!this.frozen && this.rules.shield()) { sfx.guard(); this.report(); this.show(); } else if (this.field && !this.rules.shields && !this.rules.shielded) this.onhint('Sem escudo. Procure outro no campo.', 2); }
 
-  /** Mensagens do adversário durante a partida. */
+  /** Mensagens dos outros jogadores durante a partida. */
   receive(msg) {
     if (msg.r !== this.round) return;
-    const r = this.rules, { w, h } = this.view;
+    const r = this.rules, { w, h } = this.view, from = msg._from;
     if (msg.t === 'hit') {
-      const ack = r.takeHit(msg);
-      this.send({ t: 'ack', ...ack });
+      const ack = r.takeHit(msg, from);
+      this.send({ t: 'ack', ...ack }, from);
       if (ack.damage) {
         this.damageAt = r.t; this.damage = ack.damage;
         sfx.hurt(); vibrate(ack.result === 'down' ? [350, 90, 350] : [140 + ack.damage * 4], true); this.shake(ack.result === 'down');
-        if (ack.result === 'down') { $('downBy').textContent = `${this.foeName} · ${WEAPONS[ack.w].name} ${WHERE[ack.zone]} · −${ack.damage}`; this.view.held = false; this.pending = []; sfx.boom(); say('Você foi abatido', 3); }
+        if (ack.result === 'down') { $('downBy').textContent = `${this.nameOf(from)} · ${WEAPONS[ack.w].name} ${WHERE[ack.zone]} · −${ack.damage}`; this.view.held = false; this.pending = []; sfx.boom(); say('Você foi abatido', 3); }
       } else if (ack.result === 'shield') { sfx.blocked(); vibrate(50, true); }
       this.report(); this.show();
     } else if (msg.t === 'ack') {
@@ -206,36 +220,50 @@ export class Duel {
         sfx.hit(kind); if (msg.head) sfx.head();
         vibrate(msg.head ? [25, 30, 45] : 25);
         if (msg.head && msg.result !== 'down') say('Na cabeça!', 1);
-        if (msg.result === 'down') { impact(w / 2, h / 2, 'down', size); hud.burst(w / 2, h / 2, '#ff5f77', 34); this.onhint('Você abateu ' + this.foeName + '!', 2.2); sfx.boom(); say(msg.head ? 'Na cabeça! Adversário abatido!' : 'Adversário abatido!', 3); }
+        if (msg.result === 'down') { impact(w / 2, h / 2, 'down', size); hud.burst(w / 2, h / 2, '#ff5f77', 34); this.onhint('Você abateu ' + this.nameOf(from) + '!', 2.2); sfx.boom(); say(msg.head ? 'Na cabeça! Adversário abatido!' : 'Adversário abatido!', 3); }
       } else if (msg.result === 'shield') { impact(w / 2, h / 2, 'shield', this.foeSize()); hud.label(w / 2, y, 'ESCUDO', '#38e8ff'); sfx.blocked(); }
       else if (msg.result === 'immune') hud.label(w / 2, y, 'PROTEGIDO', '#d5c8ff');
-    } else if (msg.t === 'state') { r.sync(msg); this.show(); }
+    } else if (msg.t === 'state') {
+      const p = r.other(from), before = p?.down;
+      r.sync(msg, from); this.show();
+      if (p?.down && !before && this.isMate(from)) { this.onhint(`${this.nameOf(from)}, do seu time, foi abatido!`, 2.2); say('Seu parceiro caiu', 2); }
+    }
     else if (!this.field) return;
     else if (msg.t === 'items') { if (!this.keeper) { this.items = cleanItems(msg.list); this.announce(); } }
-    else if (msg.t === 'lostrare') { if (isRare(msg.kind)) this.rivalGot(msg.kind); }
-    else if (msg.t === 'take') { if (this.keeper) this.deliver(msg.id); }
+    else if (msg.t === 'lostrare') { if (isRare(msg.kind)) this.rivalGot(msg.kind, msg.who); }
+    else if (msg.t === 'take') { if (this.keeper) this.deliver(msg.id, from); }
     else if (msg.t === 'got') { if (!this.keeper) this.collect(msg.id, msg.kind); }
   }
 
   // ---------- Itens escondidos ----------
-  /** Anfitrião entrega ao convidado. Pedido repetido (resposta perdida) recebe a mesma resposta. */
-  deliver(id) {
+  /** Anfitrião entrega a um convidado. Pedido repetido (resposta perdida) recebe a mesma resposta. */
+  deliver(id, to) {
     if (!this.given.has(id)) {
       const kind = this.keeper.take(id, this.rules.t);
-      if (kind) this.given.set(id, kind);
-      if (isRare(kind)) this.rivalGot(kind);
+      if (kind) this.given.set(id, { kind, to });
+      if (isRare(kind)) this.tellRare(kind, to);
       this.listItems();
     }
-    if (this.given.has(id)) this.send({ t: 'got', id, kind: this.given.get(id) });
+    const given = this.given.get(id);
+    if (given?.to === to) this.send({ t: 'got', id, kind: given.kind }, to); // de outro jogador: a lista nova já mostra que sumiu
+  }
+  /** Conta aos demais quem pegou a arma rara. */
+  tellRare(kind, who) {
+    for (const { id } of this.others) if (id !== who) this.send({ t: 'lostrare', kind, who }, id);
+    if (who !== this.room.id) this.rivalGot(kind, who);
   }
   /** Arma rara no campo: os dois ficam sabendo e correm atrás. */
   announce() {
     for (const { id, kind } of this.items) if (isRare(kind)) this.once('rare' + id, () => {
       const { name } = WEAPONS[kind];
-      this.onhint(`${name} apareceu no campo! Ache antes do rival.`, 4); sfx.rare(); vibrate([60, 50, 60, 50, 120]); say(`${name} no campo!`, 2);
+      this.onhint(`${name} apareceu no campo! Ache antes ${this.team ? 'do outro time' : 'do rival'}.`, 4); sfx.rare(); vibrate([60, 50, 60, 50, 120]); say(`${name} no campo!`, 2);
     });
   }
-  rivalGot(kind) { const { name } = WEAPONS[kind]; this.onhint(`Cuidado! ${this.foeName} pegou a ${name}.`, 3.5); sfx.charge(); say(`Cuidado! O rival pegou a ${name}`, 2); }
+  rivalGot(kind, who) {
+    const { name } = WEAPONS[kind], player = this.nameOf(who);
+    if (this.isMate(who)) { this.onhint(`${player}, do seu time, pegou a ${name}!`, 3); sfx.pick(); return; }
+    this.onhint(`Cuidado! ${player} pegou a ${name}.`, 3.5); sfx.charge(); say(`Cuidado! O rival pegou a ${name}`, 2);
+  }
   /** A tela treme ao tomar tiro: no iPhone, que não deixa o navegador vibrar, é o que avisa junto com o som grave. */
   shake(hard) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -346,10 +374,10 @@ export class Duel {
   }
   request(id) {
     this.asked = this.rules.t;
-    if (!this.keeper) { this.send({ t: 'take', id }); return; }
+    if (!this.keeper) { this.send({ t: 'take', id }, 0); return; }
     const kind = this.keeper.take(id, this.rules.t);
     this.listItems();
-    if (kind && isRare(kind)) this.send({ t: 'lostrare', kind });
+    if (isRare(kind)) this.tellRare(kind, this.room.id);
     if (kind) this.collect(id, kind);
   }
 
@@ -360,9 +388,12 @@ export class Duel {
   show() {
     const r = this.rules, hpColor = v => v > 50 ? 'var(--lime)' : v > 20 ? '#ffb74b' : '#ff416a';
     $('hp').textContent = r.me.hp; $('health').style.width = r.me.hp + '%'; $('vitals').style.color = hpColor(r.me.hp);
-    $('foeHealth').style.width = r.foe.hp + '%'; $('foeBox').style.color = r.foe.shield ? '#38e8ff' : hpColor(r.foe.hp);
-    $('foeBox').classList.toggle('down', r.foe.down);
-    $('myKills').textContent = r.foe.deaths; $('foeKills').textContent = r.me.deaths;
+    for (const { box, id } of this.cards) {
+      const p = r.other(id);
+      box.querySelector('.track div').style.width = p.hp + '%'; box.style.color = p.shield ? '#38e8ff' : hpColor(p.hp);
+      box.classList.toggle('down', p.down);
+    }
+    $('myKills').textContent = r.kills; $('foeKills').textContent = r.losses;
     if (this.shownWeapon !== r.weaponKey) stage.setWeapon(this.shownWeapon = r.weaponKey);
     $('ammo').textContent = r.reloading ? '…' : r.ammo;
     $('reserve').textContent = r.reserve ? `+${r.reserve} pente${r.reserve > 1 ? 's' : ''}` : 'sem pentes';
@@ -389,14 +420,14 @@ export class Duel {
     view.aimX = w / 2; view.aimY = h / 2;
 
     // Pessoas detectadas, convertidas do quadrado analisado para a tela.
-    const people = this.placed(), target = this.detector.fresh ? this.target(people.filter(b => b.foe)) : null, { videoWidth: vw, videoHeight: vh } = camera.video;
+    const people = this.placed(), target = this.detector.fresh ? this.target(people) : null, { videoWidth: vw, videoHeight: vh } = camera.video;
     if (this.detector.fresh && vw) {
       const side = Math.min(vw, vh) * this.detector.crop * Math.max(w / vw, h / vh) * mag;
       const toX = v => w / 2 + (v - .5) * side, toY = v => h / 2 + (v - .5) * side;
       for (const b of people) {
-        if (!b.foe && b.sure < DETECTOR.minScore) continue; // vulto que não é o adversário
-        if (b.foe) { this.foeBox = { h: b.h * side }; bodyFlash(hud.ctx, toX(b.x), toY(b.y), b.w * side, b.h * side, this.hitColor, r.t - this.hitAt); }
-        hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, ZONES[target?.zone], !b.foe);
+        if (!b.foe && !b.ally && b.sure < DETECTOR.minScore) continue; // vulto que não é o adversário
+        if (b.foe && (!this.team || b === target?.box)) { this.foeBox = { h: b.h * side }; bodyFlash(hud.ctx, toX(b.x), toY(b.y), b.w * side, b.h * side, this.hitColor, r.t - this.hitAt); }
+        hud.brackets(toX(b.x), toY(b.y), b.w * side, b.h * side, b === target?.box, ZONES[target?.zone], !b.foe, b.ally && this.nameOf(b.who));
       }
     }
     if (this.field) this.frameItems(dt, mag);
@@ -425,13 +456,13 @@ export class Duel {
     const r = this.rules, left = Math.ceil(r.left);
     if (r.left > 0 && left <= 30) this.once('30', () => say('Trinta segundos!', 2));
     if (r.left > 0 && left <= 5) this.once('s' + left, () => sfx.last());
-    if (r.golden && r.me.deaths === r.foe.deaths) this.once('golden', () => { sfx.rare(); this.onhint('PONTO DE OURO! O próximo abate vence a rodada.', 4); say('Ponto de ouro!', 3); });
+    if (r.golden && r.kills === r.losses) this.once('golden', () => { sfx.rare(); this.onhint('PONTO DE OURO! O próximo abate vence a rodada.', 4); say('Ponto de ouro!', 3); });
     if (!r.down && r.me.hp <= 25 && (this.beat -= dt) <= 0) { this.beat = 1; sfx.heart(); }
   }
 
   stats() {
     const r = this.rules;
-return { kills: r.foe.deaths, deaths: r.me.deaths, picks: this.picks, heads: r.heads, hits: r.hits, shots: r.shots };
+    return { kills: this.team ? r.downs : r.foe.deaths, deaths: r.me.deaths, picks: this.picks, heads: r.heads, hits: r.hits, shots: r.shots };
   }
 
   dispose() { this.gone = true; $('grab').hidden = true; this.detector.onresult = null; }

@@ -33,7 +33,7 @@ export function strangerAt(boxes, least, pad = .06) {
   return boxes.some(b => {
     if (b.foe || b.sure < DETECTOR.minScore || !inside(b, .5, .5, pad)) return false;
     const slim = b.w / b.h;
-    return (slim > .28 && slim < .45) || !(b.score >= least);
+    return b.ally || (slim > .28 && slim < .45) || !(b.score >= least);
   });
 }
 

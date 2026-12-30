@@ -73,7 +73,7 @@ try {
   // Um terceiro aparelho não entra.
   const intruder = await player('intruso', empty);
   await intruder.goto(url + '&sala=' + code); await intruder.click('#join');
-  await intruder.waitForFunction(() => document.getElementById('status').textContent.includes('dois jogadores'));
+  await intruder.waitForFunction(() => document.getElementById('status').textContent.includes('já está cheia'));
   await intruder.context().browser().close();
 
   // Ana escaneia Beto pelos quatro lados; Beto não vê ninguém e joga sem escanear.

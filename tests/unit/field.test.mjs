@@ -125,7 +125,7 @@ test('arma rara: aparece na hora certa, uma por vez, e só ela traz Eclipse e Su
 });
 
 test('no campo, munição e escudo acabam e só voltam achando', () => {
-  const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true }), w = WEAPONS.spark;
+  const r = new DuelRules({ host: true, weapon: 'spark', foes: [{ id: 1, weapon: 'spark' }], field: true }), w = WEAPONS.spark;
   const step = s => { r.t += s; r.tick(0); };
   r.me.hp = 70; r.pick('life'); assert.equal(r.me.hp, DUEL.hp);
   for (let i = 0; i < FIELD.reserve; i++) { r.ammo = 0; assert.equal(r.reload(), true); step(w.reload); assert.equal(r.ammo, w.mag); }
@@ -139,7 +139,7 @@ test('no campo, munição e escudo acabam e só voltam achando', () => {
 });
 
 test('armas achadas: cada uma com sua munição, troca e perda ao ser abatido', () => {
-  const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true });
+  const r = new DuelRules({ host: true, weapon: 'spark', foes: [{ id: 1, weapon: 'spark' }], field: true });
   assert.equal(r.swap(), false);
   r.ammo = 3; r.pick('nova');
   assert.deepEqual([r.weaponKey, r.ammo, r.reserve], ['nova', WEAPONS.nova.mag, 1]);
@@ -152,9 +152,9 @@ test('armas achadas: cada uma com sua munição, troca e perda ao ser abatido', 
   r.me.hp = 1; r.takeHit({ near: true });
   assert.deepEqual(Object.keys(r.bag), ['spark']); assert.equal(r.pick('life'), false);
   // O dano segue a arma usada no tiro, mesmo logo depois da troca.
-  const v = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true });
+  const v = new DuelRules({ host: true, weapon: 'spark', foes: [{ id: 1, weapon: 'spark' }], field: true });
   assert.equal(v.takeHit({ w: 'nova' }).damage, WEAPONS.nova.far);
-  const free = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark' });
+  const free = new DuelRules({ host: true, weapon: 'spark', foes: [{ id: 1, weapon: 'spark' }] });
   for (let i = 0; i < 9; i++) { free.ammo = 0; assert.ok(free.reload()); free.reloadUntil = 0; }
   assert.equal(free.takeHit({ w: 'nova' }).damage, WEAPONS.spark.far); // sem campo não há outras armas
 });
@@ -176,8 +176,8 @@ test('o envio do campo recupera partes perdidas', async t => {
   const a = { ready: true, count: 5, stamp: 77, text: 'x'.repeat(50000) + 'fim' };
   const b = { ready: false, stamp: null, clear() {}, async load(text, stamp) { Object.assign(this, { text, stamp, ready: true }); } };
   let n = 0;
-  const lossy = to => m => { if (++n % 4) queueMicrotask(() => to().receive(m)); };
-  const host = new FieldShare(a, lossy(() => guest), () => {}), guest = new FieldShare(b, lossy(() => host), () => {});
+  const lossy = (to, from = 0) => m => { if (++n % 4) queueMicrotask(() => to().receive({ ...m, _from: from })); };
+  const host = new FieldShare(a, lossy(() => guest), () => {}, () => [1]), guest = new FieldShare(b, lossy(() => host, 1), () => {});
   assert.equal(host.settled, false);
   host.offer();
   for (let i = 0; i < 200 && !host.settled; i++) { clock += 500; t.mock.timers.tick(500); await new Promise(r => setImmediate(r)); }

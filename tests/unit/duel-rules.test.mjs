@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DuelRules } from '../../public/js/duel-rules.js';
-import { DUEL, WEAPONS } from '../../public/js/config.js';
+import { cap, DuelRules } from '../../public/js/duel-rules.js';
+import { DUEL, TEAM, WEAPONS } from '../../public/js/config.js';
 
-const make = (o = {}) => new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'prism', ...o });
+const make = ({ foeWeapon = 'prism', host = true, ...o } = {}) => new DuelRules({ host, weapon: 'spark', foes: [{ id: host ? 1 : 0, weapon: foeWeapon }], ...o });
 const run = (r, seconds) => { const all = []; for (let t = 0; t < seconds; t += .05) all.push(...r.tick(.05)); return all; };
 
 test('dano vem da tabela local, não da mensagem', () => {
@@ -88,7 +88,7 @@ test('mensagens malformadas não quebram o estado', () => {
 test('rajada: três tiros por toque, pausa, e o adversário aceita a cadência certa', () => {
   const a = make({ weapon: 'ion' }), b = make({ foeWeapon: 'ion' });
   const w = WEAPONS.ion, times = [];
-  b.budget = b.foeCap;
+  b.foe.budget = cap(w);
   let refused = 0;
   for (let t = 0; t < 3; t += .01) {
     a.tick(.01); b.tick(.01); b.me.hp = DUEL.hp;
@@ -101,7 +101,7 @@ test('rajada: três tiros por toque, pausa, e o adversário aceita a cadência c
 
 test('pernas tiram pouco, tronco mais e cabeça mais ainda, em todas as armas', () => {
   for (const [weapon, w] of Object.entries(WEAPONS)) for (const near of [true, false]) {
-    const hit = zone => { const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark', field: true }); r.me.hp = 1000; return r.takeHit({ zone, near, w: weapon }).damage; };
+    const hit = zone => { const r = new DuelRules({ host: true, weapon: 'spark', foes: [{ id: 1, weapon: 'spark' }], field: true }); r.me.hp = 1000; return r.takeHit({ zone, near, w: weapon }).damage; };
     assert.ok(hit('legs') < hit('body') && hit('body') < hit('head'), weapon);
     assert.ok(hit('head') <= DUEL.hp && w.zooms.length === 2 && w.zooms[0] < w.zooms[1], weapon);
     assert.equal(hit('constructor'), hit('body'));
@@ -115,4 +115,30 @@ test('empate no tempo vira ponto de ouro: o próximo abate decide, com prazo', (
   assert.ok(r.tick(.01).includes('end')); assert.equal(r.finish(), 'win');
   const none = make();
   assert.ok(run(none, DUEL.seconds + DUEL.golden + .2).includes('end')); assert.equal(none.finish(), 'draw');
+});
+
+const squad = (id, foes, mates) => new DuelRules({ host: id === 0, id, weapon: 'spark', team: true, foes: foes.map(id => ({ id, weapon: 'spark' })), mates: mates.map(id => ({ id, weapon: 'spark' })) });
+test('times: tiro do parceiro ou de desconhecido não conta, e cada adversário tem a própria cadência', () => {
+  const r = squad(0, [1, 3], [2]);
+  r.me.hp = 1000;
+  assert.equal(r.takeHit({}, 2).result, 'none'); assert.equal(r.takeHit({}, 9).result, 'none');
+  const hits = from => Array.from({ length: 9 }, () => r.takeHit({}, from)).filter(a => a.result === 'hit').length;
+  assert.deepEqual([hits(1), hits(3)], [3, 3]);
+});
+test('times: vale a soma dos abates, e os quatro chegam ao mesmo resultado', () => {
+  const host = squad(0, [1, 3], [2]);
+  assert.equal(host.left, TEAM.seconds);
+  host.sync({ hp: 0, deaths: 3 }, 1); host.sync({ hp: 100, deaths: 1 }, 2);
+  assert.ok(!host.tick(.01).includes('end'));
+  host.sync({ hp: 0, deaths: 2 }, 3);
+  assert.deepEqual([host.kills, host.losses], [5, 1]);
+  assert.ok(host.tick(.01).includes('end'));
+  const others = [squad(1, [0, 2], [3]), squad(2, [1, 3], [0]), squad(3, [0, 2], [1])];
+  assert.deepEqual([host.finish(), ...others.map(r => r.finish(host.final))], ['win', 'lose', 'win', 'lose']);
+  assert.deepEqual([others[0].kills, others[0].losses], [1, 5]);
+});
+test('times: só o relógio de quem criou a sala vale', () => {
+  const r = squad(1, [0, 2], [3]);
+  r.sync({ hp: 100, deaths: 0, clock: 40 }, 2); assert.equal(r.t, 0);
+  r.sync({ hp: 100, deaths: 0, clock: 40 }, 0); assert.equal(r.t, 40);
 });

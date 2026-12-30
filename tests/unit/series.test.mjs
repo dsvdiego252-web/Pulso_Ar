@@ -21,3 +21,8 @@ test('o convidado vê o placar espelhado e números inválidos viram zero', () =
   assert.deepEqual([g.won, g.lost], [0, 1]);
   g.adopt({ host: 'x', guest: 99 }); assert.deepEqual([g.won, g.lost], [3, 0]);
 });
+test('times: convidado do mesmo time de quem criou a sala vê o mesmo placar', () => {
+  const h = new Series(true), mate = new Series(false, true), rival = new Series(false, false);
+  h.close('win'); for (const s of [mate, rival]) s.adopt(h.message());
+  assert.deepEqual([mate.won, mate.lost, rival.won, rival.lost], [1, 0, 0, 1]);
+});

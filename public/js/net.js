@@ -1,4 +1,5 @@
-// Sala de duas pessoas, por duas vias ao mesmo tempo: ligação direta (WebRTC, apresentada pelo PeerJS)
+// Sala de dois a quatro aparelhos. Quem cria fica no centro: cada convidado fala só com ele, que repassa aos demais.
+// Cada ligação usa duas vias ao mesmo tempo: ligação direta (WebRTC, apresentada pelo PeerJS)
 // e retransmissão (relay.js). A primeira que funcionar abre a sala; a direta tem preferência por ser mais rápida.
 import { RELAYS, ROOM, VERSION } from './config.js';
 import { Relay } from './relay.js';
@@ -26,18 +27,32 @@ function endpoints() {
   return { peer: {}, relays: RELAYS };
 }
 
-/** Eventos: 'open' (sala criada), 'join', 'message', 'lost' (caiu, tentando voltar), 'back', 'gone', 'fail'. */
+/** Ligação com um dos aparelhos. id: 0 é quem criou a sala; os convidados recebem 1, 2, 3… na ordem de chegada. */
+const newLink = (key, id) => ({ key, id, conn: null, linked: false, met: false, heard: 0, lostAt: 0, pinged: 0 });
+
+/**
+ * Eventos: 'open' (sala criada), 'fail', 'message' (com _from: quem enviou) e, com { id } do aparelho,
+ * 'join', 'lost' (caiu, tentando voltar), 'back' e 'gone'.
+ */
 export class Room extends EventTarget {
-  constructor(code) {
+  constructor(code, size = 2) {
     super();
     this.host = !code;
+    this.size = size;
     this.code = code ?? newCode();
     this.key = newCode() + newCode(); // identifica o mesmo convidado quando ele reconecta
-    this.conn = null;
-    this.closed = this.met = this.announced = this.linked = false;
-    this.heard = this.lostAt = 0;
+    this.id = 0;                      // o convidado recebe o seu ao entrar
+    this.links = new Map();           // chave → ligação; o convidado só tem a do anfitrião
+    this.nextId = 1;
+    this.locked = false;              // partida em andamento: ninguém novo entra
+    this.closed = this.announced = false;
     this.lastDial = this.lastKnock = -Infinity;
   }
+  /** Ligação do convidado com o anfitrião (ou a primeira, no anfitrião). */
+  get link() { return this.links.values().next().value; }
+  get conn() { return this.link?.conn ?? null; }
+  get linked() { return !!this.link?.linked; }
+  get met() { return [...this.links.values()].some(l => l.met); }
 
   emit(type, detail) { if (!this.closed) this.dispatchEvent(new CustomEvent(type, { detail })); }
 
@@ -45,6 +60,7 @@ export class Room extends EventTarget {
     const now = performance.now();
     this.net = endpoints();
     this.deadline = now + JOIN_LIMIT;
+    if (!this.host) this.links.set('host', newLink('host', 0));
     this.timer = setInterval(() => this.watch(), 500);
     if (this.net.relays.length) this.openRelay();
     import(LIB).then(m => { this.lib = m.Peer; if (!this.closed) this.makePeer(); }).catch(() => {}); // resta a retransmissão
@@ -76,15 +92,15 @@ export class Room extends EventTarget {
       if (typeof m.knock === 'string') {
         const reason = this.refusal(m.knock, m.v);
         if (reason) { this.relay.send({ to: m.knock, refuse: reason }); return; }
-        this.guest = m.knock;
-        this.linked = true;
-        this.relay.send({ to: this.guest, welcome: true });
-        this.hear();
-      } else if (this.guest && m.from === this.guest) this.accept(m.msg);
+        const link = this.guest(m.knock);
+        link.linked = true;
+        this.relay.send({ to: m.knock, welcome: true });
+        this.hear(link);
+      } else if (this.links.has(m.from)) this.accept(this.links.get(m.from), m.msg);
     } else if (m.to === this.key) {
-      if (m.refuse) { if (!this.met) this.fail(m.refuse === 'full' ? 'full' : 'version'); }
-      else if (m.welcome) { this.linked = true; this.hear(); }
-      else this.accept(m.msg);
+      if (m.refuse) { if (!this.met) this.fail(m.refuse); }
+      else if (m.welcome) { this.link.linked = true; this.hear(this.link); }
+      else this.accept(this.link, m.msg);
     }
   }
 
@@ -120,10 +136,18 @@ export class Room extends EventTarget {
     const old = this.trying;
     const conn = this.trying = this.peer.connect(ROOM.prefix + this.code, { reliable: true, metadata: { key: this.key, v: VERSION } });
     if (old && old !== this.conn) old.close();
-    if (conn) this.adopt(conn);
+    if (conn) this.adopt(conn, this.link);
   }
 
-  refusal(key, v) { return v !== VERSION ? 'version' : this.guest && this.guest !== key ? 'full' : null; }
+  refusal(key, v) {
+    if (v !== VERSION) return 'version';
+    return this.links.has(key) ? null : this.links.size >= this.size - 1 ? 'full' : this.locked ? 'busy' : null;
+  }
+  /** Ligação do convidado com esta chave; cria na primeira vez. */
+  guest(key) {
+    if (!this.links.has(key)) this.links.set(key, newLink(key, this.nextId++));
+    return this.links.get(key);
+  }
 
   receive(conn) {
     if (!this.host) { conn.close(); return; }
@@ -132,63 +156,85 @@ export class Room extends EventTarget {
       conn.on('open', () => { conn.send({ t: 'refuse', reason }); setTimeout(() => conn.close(), 800); });
       return;
     }
-    this.guest = key;
-    this.adopt(conn);
+    this.adopt(conn, this.guest(key));
   }
 
-  adopt(conn) {
+  adopt(conn, link) {
     conn.on('open', () => {
-      if (this.closed) { conn.close(); return; }
-      const old = this.conn;
-      this.conn = conn;
+      if (this.closed || this.links.get(link.key) !== link) { conn.close(); return; }
+      const old = link.conn;
+      link.conn = conn;
       if (old && old !== conn) old.close();
-      if (this.host) this.hear(); // o convidado espera o anfitrião falar: pode ser uma recusa
+      if (this.host) this.hear(link); // o convidado espera o anfitrião falar: pode ser uma recusa
     });
     conn.on('data', msg => {
-      if (msg?.t !== 'refuse') this.accept(msg);
-      else if (!this.met) this.fail(msg.reason === 'full' ? 'full' : 'version');
+      if (msg?.t !== 'refuse') this.accept(link, msg);
+      else if (!this.met) this.fail(msg.reason);
     });
     const drop = () => {
-      if (conn !== this.conn) return;
-      this.conn = null;
+      if (conn !== link.conn) return;
+      link.conn = null;
       this.lastDial = performance.now() - REDIAL + RECONNECT;
-      if (!this.linked) this.lose(); // com a retransmissão ativa a partida nem percebe
+      if (!link.linked) this.lose(link); // com a retransmissão ativa a partida nem percebe
     };
     conn.on('close', drop);
     conn.on('error', drop);
   }
 
   // ---------- Comum às duas vias ----------
-  hear() {
-    this.heard = performance.now();
-    if (!this.met) { this.met = true; this.emit('join'); }
-    else if (this.lostAt) { this.lostAt = 0; this.emit('back'); }
+  hear(link) {
+    link.heard = performance.now();
+    if (link.met) { if (link.lostAt) { link.lostAt = 0; this.emit('back', { id: link.id }); } return; }
+    if (this.host) this.ping(link); // a primeira mensagem diz ao convidado o número dele
+    else if (!this.id) return;
+    link.met = true;
+    this.emit('join', { id: link.id });
   }
 
-  accept(msg) {
-    if (this.closed || !msg || typeof msg !== 'object') return;
-    this.hear();
-    if (msg.t === 'bye') { this.emit('gone'); this.close(); return; }
-    if (msg.t !== 'ping') this.emit('message', msg);
+  accept(link, msg) {
+    if (this.closed || !msg || typeof msg !== 'object' || this.links.get(link.key) !== link) return;
+    if (!this.host && !this.id && msg.t === 'ping' && Number.isInteger(msg.id)) this.id = msg.id;
+    this.hear(link);
+    if (!link.met) return;
+    if (msg.t === 'bye') { this.drop(link); return; }
+    if (msg.t === 'ping') return;
+    if (this.host) {
+      msg = { ...msg, _from: link.id }; // o remetente é o dono da ligação, não o que a mensagem diz
+      for (const other of this.links.values()) if (other !== link && other.met && (msg._to === undefined || msg._to === other.id)) this.post(other, msg);
+      if (msg._to) return;
+    }
+    this.emit('message', msg._from === undefined ? { ...msg, _from: 0 } : msg);
   }
 
-  lose() {
-    if (this.closed || !this.met || this.lostAt) return;
-    this.lostAt = performance.now();
-    this.linked = false;
-    const conn = this.conn;
-    this.conn = null;
+  lose(link) {
+    if (this.closed || !link.met || link.lostAt) return;
+    link.lostAt = performance.now();
+    link.linked = false;
+    const { conn } = link;
+    link.conn = null;
     conn?.close();
-    this.emit('lost');
+    this.emit('lost', { id: link.id });
+  }
+
+  /** Saiu de vez. Sem o anfitrião a sala acaba. */
+  drop(link) {
+    this.links.delete(link.key);
+    const { conn } = link;
+    setTimeout(() => conn?.close(), 500);
+    this.emit('gone', { id: link.id });
+    if (!this.host) this.close();
   }
 
   watch() {
     const now = performance.now();
-    if (this.met && !this.lostAt) {
-      if (now - (this.pinged ?? 0) > 1000) { this.pinged = now; this.send({ t: 'ping' }); }
-      if (now - this.heard > SILENCE) this.lose();
+    for (const link of [...this.links.values()]) {
+      if (link.met && !link.lostAt) {
+        if (now - link.pinged > 1000) this.ping(link);
+        if (now - link.heard > SILENCE) this.lose(link);
+      }
+      if (link.lostAt && now - link.lostAt > GIVE_UP) this.drop(link);
+      if (this.closed) return;
     }
-    if (this.lostAt && now - this.lostAt > GIVE_UP) { this.emit('gone'); this.close(); return; }
     if (!this.met && now > this.deadline && (!this.host || !this.announced)) {
       // Se algum servidor respondeu, a internet está boa: o que falta é a sala.
       this.fail(this.missing || this.relay?.up ? 'room' : 'network');
@@ -201,9 +247,17 @@ export class Room extends EventTarget {
     }
   }
 
-  send(msg) {
-    if (this.conn?.open) { try { this.conn.send(msg); return; } catch { /* segue pela retransmissão */ } }
-    if (this.linked) this.relay?.send(this.host ? { to: this.guest, msg } : { from: this.key, msg });
+  ping(link) { link.pinged = performance.now(); this.post(link, { t: 'ping', id: this.host ? link.id : undefined }); }
+
+  /** Sem `to`, vai para todos da sala. */
+  send(msg, to) {
+    if (!this.host) { this.post(this.link, to === undefined ? msg : { ...msg, _to: to }); return; }
+    for (const link of [...this.links.values()]) if (link.met && (to === undefined || to === link.id)) this.post(link, msg);
+  }
+  post(link, msg) {
+    if (!link) return;
+    if (link.conn?.open) { try { link.conn.send(msg); return; } catch { /* segue pela retransmissão */ } }
+    if (link.linked) this.relay?.send(this.host ? { to: link.key, msg } : { from: this.key, msg });
   }
 
   fail(reason) { this.emit('fail', reason); this.close(); }

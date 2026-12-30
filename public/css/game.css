@@ -142,10 +142,10 @@ button:disabled{opacity:.55;cursor:default}
 #arena.solo .duel-only,#arena.duel .solo-only{display:none}
 #scoreline{gap:8px}#scoreline:before{content:none}#scoreline b{font-size:20px}#scoreline span{font-size:14px;color:#cfc8ee}
 #scoreline #foeKills{color:#ff8094}
-#foeBox{position:absolute;top:calc(max(14px, env(safe-area-inset-top)) + 50px);right:14px;display:flex;align-items:center;gap:8px;background:#110e26dc;border:1px solid #ffffff42;border-radius:12px;padding:6px 11px;min-height:35px;color:var(--lime);font:800 13px system-ui;pointer-events:none}
-#foeName{color:#fff;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#foeBox .track{width:clamp(50px,15vw,80px)}
-#foeBox.down{opacity:.5}
+#foeBox,.card{position:absolute;top:calc(max(14px, env(safe-area-inset-top)) + 50px);right:14px;display:flex;align-items:center;gap:8px;background:#110e26dc;border:1px solid #ffffff42;border-radius:12px;padding:6px 11px;min-height:35px;color:var(--lime);font:800 13px system-ui;pointer-events:none}
+.card>span{color:#fff;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .track{width:clamp(50px,15vw,80px)}
+.card.down{opacity:.5}
 .duel #vitals .track{width:clamp(50px,15vw,80px)}
 .stack{display:flex;flex-direction:column;align-items:center;gap:16px;pointer-events:none}
 #controls{align-items:flex-end}
@@ -175,7 +175,7 @@ button:disabled{opacity:.55;cursor:default}
 #arena.landscape{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right))}
 #arena.landscape #hud{left:var(--l);right:var(--r);top:12px}
 #arena.landscape #vitals{top:15px;left:calc(var(--l) + 126px)}
-#arena.landscape #foeBox{top:15px;right:calc(var(--r) + 106px)}
+#arena.landscape .card{top:15px;right:calc(var(--r) + 106px)}
 #arena.landscape #controls{left:max(26px,env(safe-area-inset-left));right:max(26px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom))}
 #arena.landscape #align{left:calc(max(26px,env(safe-area-inset-left)) + 84px);bottom:30px}
 #arena.landscape #hint{top:66px;bottom:auto;max-width:60%}
@@ -253,3 +253,23 @@ h2{font-size:25px;margin:6px 0}
 #controls #grab{width:78px;height:78px;min-height:78px;background:#fff;color:#120c26;border:3px solid var(--lime);font-size:11px;font-weight:900;gap:0;animation:call .5s ease-in-out infinite alternate}
 #grab svg{width:34px;height:34px}
 @media(max-height:500px) and (orientation:landscape){#arena.landscape #grab{width:66px;height:66px;min-height:66px}}
+
+/* ---------- Times ---------- */
+.card .track div{width:100%;height:100%;background:currentColor;transition:width .18s}
+#foeBox2,#mateBox{margin-top:41px}
+#arena #mateBox{left:14px;right:auto;border-color:#38e8ff88}
+#arena.landscape #mateBox{left:calc(var(--l) + 126px)}
+#modes{grid-template-columns:1fr 1fr}#modes button{flex-direction:column;gap:0;line-height:1.25}
+#modes small{font-size:13px;font-weight:600;opacity:.8}
+#rosterText,#alike{margin:6px 0 10px;font-size:14px;color:#cfc8ee}
+#alike{margin:10px 0 0;color:#ffd23e}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.teams>div{display:grid;gap:8px;align-content:start;padding:10px;border:1px solid #ff809466;border-radius:13px;background:#0c0a1e99;min-width:0}
+.teams>#teamMine{border-color:#38e8ff88}
+.teams h3{margin:0;font-size:13px;color:#ff8094}
+.teams #teamMine h3{color:#38e8ff}
+.mate{display:grid;gap:6px;padding-top:8px;border-top:1px solid #ffffff22;min-width:0}
+.mate b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mate span{font-size:13px;color:#cfc8ee}
+.mate span.ok{color:var(--lime)}
+#lobby .mate button{min-height:44px;padding:6px;font-size:14px;width:100%}

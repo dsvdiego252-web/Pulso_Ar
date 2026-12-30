@@ -65,10 +65,11 @@ const decode = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 const PART = 9000, WINDOW = 4, MAX_PARTS = 120;
 
 export class FieldShare {
-  constructor(field, send, onchange) { Object.assign(this, { field, send, onchange }); this.reset(); }
-  reset() { clearInterval(this.timer); clearInterval(this.insist); this.incoming = null; this.synced = null; }
-  /** O anfitrião só começa quando o outro aparelho tem o mesmo campo (ou nenhum). */
-  get settled() { return !this.field.ready || this.synced === this.field.stamp; }
+  /** send(msg, para quem); peers(): números dos convidados na sala. */
+  constructor(field, send, onchange, peers) { Object.assign(this, { field, send, onchange, peers }); this.reset(); }
+  reset() { clearInterval(this.timer); clearInterval(this.insist); this.incoming = null; this.synced = new Map(); }
+  /** O anfitrião só começa quando todos os aparelhos têm o mesmo campo (ou nenhum). */
+  get settled() { return !this.field.ready || this.peers().every(id => this.synced.get(id) === this.field.stamp); }
 
   /** Quem tem o campo avisa. Sem campo, avisa também, para o outro lado não usar um antigo. */
   offer() {
@@ -88,7 +89,7 @@ export class FieldShare {
       if (msg.stamp && msg.stamp === this.incoming?.stamp) return; // aviso repetido
       clearInterval(this.timer); this.incoming = null;
       if (!msg.stamp) { field.clear(); this.onchange(); return; }
-      if (msg.stamp === field.stamp) { this.send({ t: 'fieldok', stamp: msg.stamp }); this.onchange(); return; }
+      if (msg.stamp === field.stamp) { this.send({ t: 'fieldok', stamp: msg.stamp }, 0); this.onchange(); return; }
       if (!Number.isInteger(msg.parts) || msg.parts < 1 || msg.parts > MAX_PARTS) return;
       field.clear();
       this.incoming = { stamp: msg.stamp, parts: Array(msg.parts).fill(null), asked: new Map() };
@@ -96,13 +97,13 @@ export class FieldShare {
       this.request(); this.onchange();
     } else if (msg.t === 'fieldget') {
       if (msg.stamp !== field.stamp || !field.text) return;
-      for (const i of (Array.isArray(msg.parts) ? msg.parts : []).slice(0, WINDOW)) if (Number.isInteger(i) && i >= 0) this.send({ t: 'fieldpart', stamp: field.stamp, i, data: field.text.slice(i * PART, (i + 1) * PART) });
+      for (const i of (Array.isArray(msg.parts) ? msg.parts : []).slice(0, WINDOW)) if (Number.isInteger(i) && i >= 0) this.send({ t: 'fieldpart', stamp: field.stamp, i, data: field.text.slice(i * PART, (i + 1) * PART) }, msg._from);
     } else if (msg.t === 'fieldpart') {
       const inc = this.incoming;
       if (!inc || msg.stamp !== inc.stamp || !(msg.i in inc.parts) || typeof msg.data !== 'string' || msg.data.length > PART) return;
       inc.parts[msg.i] = msg.data; inc.asked.delete(msg.i);
       if (inc.parts.every(p => p !== null)) this.complete(inc); else { this.request(); this.onchange(); }
-    } else if (msg.t === 'fieldok') { this.synced = msg.stamp; this.onchange(); }
+    } else if (msg.t === 'fieldok') { this.synced.set(msg._from, msg.stamp); this.onchange(); }
   }
 
   request() {
@@ -110,7 +111,7 @@ export class FieldShare {
     if (!inc) return;
     for (const [i, at] of inc.asked) if (now - at > 3000) inc.asked.delete(i); // perdida: pede de novo
     for (let i = 0; i < inc.parts.length && inc.asked.size < WINDOW; i++) if (inc.parts[i] === null && !inc.asked.has(i)) { inc.asked.set(i, now); want.push(i); }
-    if (want.length) this.send({ t: 'fieldget', stamp: inc.stamp, parts: want });
+    if (want.length) this.send({ t: 'fieldget', stamp: inc.stamp, parts: want }, 0);
   }
 
   async complete(inc) {
@@ -118,7 +119,7 @@ export class FieldShare {
     try { await this.field.load(inc.parts.join(''), inc.stamp); } catch (e) { console.warn('Campo recebido inválido:', e.message); return; }
     if (this.incoming !== inc) return;
     this.incoming = null;
-    this.send({ t: 'fieldok', stamp: inc.stamp });
+    this.send({ t: 'fieldok', stamp: inc.stamp }, 0);
     this.onchange();
   }
 

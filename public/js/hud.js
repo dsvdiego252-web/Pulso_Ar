@@ -106,14 +106,15 @@ export function shieldGlow(time) {
 }
 
 /** Cantoneiras em volta de uma pessoa detectada. */
-export function brackets(x, y, bw, bh, locked, tag, other = false) {
+export function brackets(x, y, bw, bh, locked, tag, other = false, friend = '') {
   const s = clamp(Math.min(bw, bh) * .22, 8, 26);
-  ctx.save(); ctx.strokeStyle = locked ? '#ff3a54' : other ? '#ffffff4a' : '#ffffffd0'; ctx.lineWidth = locked ? 3 : 2;
+  ctx.save(); ctx.strokeStyle = locked ? '#ff3a54' : friend ? '#38e8ffb0' : other ? '#ffffff4a' : '#ffffffd0'; ctx.lineWidth = locked ? 3 : 2;
   ctx.beginPath();
   for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + bw, y, -1, 1], [x, y + bh, 1, -1], [x + bw, y + bh, -1, -1]]) {
     ctx.moveTo(cx + dx * s, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * s);
   }
   ctx.stroke();
+  if (friend) text(friend, x + bw / 2, y - 8, '800 12px system-ui', '#38e8ff');
   if (locked && tag) text(tag, w / 2, h / 2 + 50, '900 13px system-ui', '#ff8094');
   ctx.restore();
 }

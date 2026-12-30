@@ -1,4 +1,4 @@
-// Escaneia o adversário por quatro lados. Guarda só o resumo das cores, neste aparelho, até a sala fechar.
+// Escaneia um jogador por quatro lados. Guarda só o resumo das cores, até a sala fechar.
 import { $, vibrate } from './dom.js';
 import { sfx } from './audio.js';
 import { camera } from './camera.js';
@@ -8,7 +8,8 @@ import { cutBottom, cutTop } from './aim.js';
 const SIDES = ['de frente', 'de lado', 'de costas', 'do outro lado'], SHOTS = 5, TURN = 2600, GAP = 160;
 
 export class PersonScan {
-  constructor(detector, onfinish, onside = () => {}) { Object.assign(this, { detector, onfinish, onside, views: [], side: 0, shots: 0, wait: 0, last: 0 }); }
+  /** name: quem está sendo escaneado. */
+  constructor(detector, name, onfinish, onside = () => {}) { Object.assign(this, { detector, name, onfinish, onside, views: [], side: 0, shots: 0, wait: 0, last: 0 }); }
 
   async start() {
     this.show();
@@ -24,7 +25,7 @@ export class PersonScan {
 
   show() {
     $('scanCount').textContent = `${this.side}/${SIDES.length}`;
-    $('scanLabel').textContent = 'lados do adversário';
+    $('scanLabel').textContent = `lados de ${this.name}`;
     $('scanNext').textContent = 'Concluir';
     $('scanNext').disabled = this.side < 2;
     $('scanHelp').textContent = 'Dos pés à cabeça, a uns 3 ou 4 metros, sem outras pessoas na imagem';
@@ -33,16 +34,16 @@ export class PersonScan {
   look() {
     if (this.over) return;
     const now = performance.now(), people = this.detector.boxes.filter(b => b.sure >= DETECTOR.minScore), side = SIDES[this.side];
-    // O adversário é quem está no centro e maior.
+    // A pessoa escaneada é quem está no centro e maior.
     const one = people.filter(b => Math.abs(b.x + b.w / 2 - .5) < .3).sort((a, b) => b.h - a.h)[0];
     const crowd = one && people.some(b => b !== one && b.h > one.h * .6);
     // Corpo cortado estraga o reconhecimento: as cores ficam na altura errada.
     const cut = one && (cutTop(one) || cutBottom(one) || one.h < one.w * 1.6), small = one && one.h < .35;
     const good = one && !crowd && !cut && !small && one.looks;
     $('scanFrame').classList.toggle('good', !!good);
-    if (now < this.wait) { this.tip(`O celular dele avisa: ${side}`); return; }
-    if (!one) { this.tip(`Aponte para o adversário, ${side}`); return; }
-    if (crowd) { this.tip('Há mais alguém na imagem. Deixe só o adversário.'); return; }
+    if (now < this.wait) { this.tip(`O celular de ${this.name} avisa: ${side}`); return; }
+    if (!one) { this.tip(`Aponte para ${this.name}, ${side}`); return; }
+    if (crowd) { this.tip(`Há mais alguém na imagem. Deixe só ${this.name}.`); return; }
     if (cut) { this.tip('Afaste-se: precisa aparecer dos pés à cabeça'); return; }
     if (!good) { this.tip('Chegue um pouco mais perto'); return; }
     this.tip('Segure firme…');

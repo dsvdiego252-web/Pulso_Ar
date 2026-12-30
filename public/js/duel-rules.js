@@ -1,25 +1,32 @@
 // Regras do duelo, sem tela, câmera nem rede: dá para testar com Node.
 // Cada aparelho manda na própria vida. Quem atira avisa "acertei"; quem leva decide o dano.
-// O anfitrião manda no relógio e no fim da partida.
-import { BASIC, DUEL, FIELD, WEAPONS, LEGS } from './config.js';
+// O anfitrião manda no relógio e no fim da partida. Em times, vale a soma de abates de cada lado.
+import { BASIC, DUEL, FIELD, TEAM, WEAPONS, LEGS } from './config.js';
 
 const own = key => Object.hasOwn(WEAPONS, key) ? key : BASIC;
 const num = (v, min, max) => Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
 
+/** Tiros aceitos de uma vez e por segundo, conforme a arma. */
+export const cap = w => w.burst ? w.burst + 1 : 3;
+const rate = w => w.burst ? w.burst / ((w.burst - 1) * w.interval + w.pause) : 1 / w.interval;
+
 export class DuelRules {
-  constructor({ host, weapon, foeWeapon, field = false }) {
-    this.host = host;
+  /** id: o meu número na sala; foes e mates: [{ id, weapon }]. */
+  constructor({ host, id = host ? 0 : 1, weapon, foes, mates = [], field = false, team = false }) {
+    Object.assign(this, { host, id });
+    ({ seconds: this.seconds, limit: this.limit } = team ? TEAM : DUEL);
+    // budget: limita a cadência aceita de cada adversário, com folga para atraso da rede
+    const other = p => ({ id: p.id, weaponKey: own(p.weapon), hp: DUEL.hp, deaths: 0, down: false, shield: false, budget: 3 });
+    this.foes = foes.map(other);
+    this.mates = mates.map(other);
     this.field = field; // com campo, munição, escudos e outras armas são achados no local
     this.shields = FIELD.shields;
     this.baseKey = own(weapon);
     this.equip();
-    this.foeWeaponKey = own(foeWeapon);
     this.t = 0;
     this.over = false;
     this.me = { hp: DUEL.hp, deaths: 0, backAt: 0, immuneUntil: 0, shieldUntil: 0, shieldReadyAt: 0 };
-    this.foe = { hp: DUEL.hp, deaths: 0, down: false, shield: false };
-    this.shots = this.hits = this.heads = 0;
-    this.budget = 3; // limita a cadência aceita do adversário, com folga para atraso da rede
+    this.shots = this.hits = this.heads = this.downs = 0;
   }
 
   /** Volta ao equipamento inicial: só a arma escolhida. */
@@ -47,14 +54,16 @@ export class DuelRules {
   }
 
   get weapon() { return WEAPONS[this.weaponKey]; }
-  get foeWeapon() { return WEAPONS[this.foeWeaponKey]; }
-  /** Tiros aceitos de uma vez e por segundo, conforme a arma do adversário. */
-  get foeCap() { return this.foeWeapon.burst ? this.foeWeapon.burst + 1 : 3; }
-  get foeRate() { const w = this.foeWeapon; return w.burst ? w.burst / ((w.burst - 1) * w.interval + w.pause) : 1 / w.interval; }
+  /** O adversário, no 1 contra 1. */
+  get foe() { return this.foes[0]; }
+  other(id) { return this.foes.find(p => p.id === id) ?? this.mates.find(p => p.id === id); }
+  /** Abates do meu lado e do outro. */
+  get kills() { return this.foes.reduce((n, p) => n + p.deaths, 0); }
+  get losses() { return this.mates.reduce((n, p) => n + p.deaths, this.me.deaths); }
   get down() { return this.me.backAt > 0; }
   get shielded() { return this.t < this.me.shieldUntil; }
   get reloading() { return this.reloadUntil > 0; }
-  get left() { return Math.max(0, DUEL.seconds - this.t); }
+  get left() { return Math.max(0, this.seconds - this.t); }
 
   /** Tempo esgotado com empate: o próximo abate decide a rodada. */
   get golden() { return !this.over && this.left === 0; }
@@ -64,7 +73,7 @@ export class DuelRules {
     if (this.over) return [];
     const events = [];
     this.t += dt;
-    this.budget = Math.min(this.foeCap, this.budget + dt * this.foeRate);
+    for (const p of this.foes) { const w = WEAPONS[p.weaponKey]; p.budget = Math.min(cap(w), p.budget + dt * rate(w)); }
     if (this.down && this.t >= this.me.backAt) {
       this.me.backAt = 0;
       this.me.hp = DUEL.hp;
@@ -77,8 +86,8 @@ export class DuelRules {
       this.ammo = this.weapon.mag;
       events.push('reloaded');
     }
-    const tied = this.me.deaths === this.foe.deaths && this.t < DUEL.seconds + DUEL.golden;
-    if (this.host && ((this.left === 0 && !tied) || this.me.deaths >= DUEL.limit || this.foe.deaths >= DUEL.limit)) {
+    const { kills, losses } = this, tied = kills === losses && this.t < this.seconds + DUEL.golden;
+    if (this.host && ((this.left === 0 && !tied) || losses >= this.limit || kills >= this.limit)) {
       events.push('end');
     }
     return events;
@@ -130,17 +139,18 @@ export class DuelRules {
   }
 
   /** O adversário diz que me acertou. O dano sai da tabela local, nunca da mensagem. */
-  takeHit({ zone, near, w: used } = {}) {
-    if (this.over || this.down) return { result: 'none' };
-    if (this.field && Object.hasOwn(WEAPONS, used)) this.foeWeaponKey = used; // pode ter trocado de arma agora
-    if (this.budget < 1) return { result: 'none' };
-    this.budget--;
+  takeHit({ zone, near, w: used } = {}, from = this.foe.id) {
+    const foe = this.foes.find(p => p.id === from); // tiro do parceiro não conta
+    if (this.over || this.down || !foe) return { result: 'none' };
+    if (this.field && Object.hasOwn(WEAPONS, used)) foe.weaponKey = used; // pode ter trocado de arma agora
+    if (foe.budget < 1) return { result: 'none' };
+    foe.budget--;
     if (this.shielded) return { result: 'shield' };
     if (this.t < this.me.immuneUntil) return { result: 'immune' };
-    const w = this.foeWeapon, head = zone === 'head';
+    const w = WEAPONS[foe.weaponKey], head = zone === 'head';
     const part = ['head', 'legs', 'limb'].includes(zone) ? zone : 'body';
     const damage = Math.round((near ? w.near : w.far) * (zone === 'head' ? w.head : part === 'legs' || part === 'limb' ? LEGS : 1));
-    const info = { zone: part, head, w: this.foeWeaponKey };
+    const info = { zone: part, head, w: foe.weaponKey };
     this.me.hp = Math.max(0, this.me.hp - damage);
     if (this.me.hp > 0) return { result: 'hit', damage, ...info };
     this.me.deaths++;
@@ -155,22 +165,25 @@ export class DuelRules {
     if (result !== 'hit' && result !== 'down') return;
     this.hits++;
     if (head) this.heads++;
+    if (result === 'down') this.downs++;
   }
 
   snapshot() {
     return { hp: this.me.hp, deaths: this.me.deaths, down: this.down, shield: this.shielded, clock: this.t, weapon: this.weaponKey };
   }
 
-  /** Aplica o estado enviado pelo adversário. */
-  sync({ hp, deaths, down, shield, clock, weapon } = {}) {
-    if (this.field && Object.hasOwn(WEAPONS, weapon)) this.foeWeaponKey = weapon;
-    this.foe.hp = num(hp, 0, DUEL.hp);
-    this.foe.deaths = Math.max(this.foe.deaths, Math.floor(num(deaths, 0, DUEL.limit)));
-    this.foe.down = !!down;
-    this.foe.shield = !!shield;
+  /** Aplica o estado enviado por outro jogador. */
+  sync({ hp, deaths, down, shield, clock, weapon } = {}, from = this.foe.id) {
+    const p = this.other(from);
+    if (!p) return;
+    if (this.field && Object.hasOwn(WEAPONS, weapon)) p.weaponKey = weapon;
+    p.hp = num(hp, 0, DUEL.hp);
+    p.deaths = Math.max(p.deaths, Math.floor(num(deaths, 0, this.limit)));
+    p.down = !!down;
+    p.shield = !!shield;
     // O convidado segue o relógio do anfitrião; prazos locais andam junto para não encurtar.
-    if (!this.host && Number.isFinite(clock)) {
-      const shift = num(clock, 0, DUEL.seconds + DUEL.golden) - this.t;
+    if (!this.host && from === 0 && Number.isFinite(clock)) {
+      const shift = num(clock, 0, this.seconds + DUEL.golden) - this.t;
       if (Math.abs(shift) > .5) this.shiftClock(shift);
     }
   }
@@ -183,15 +196,13 @@ export class DuelRules {
     for (const key of ['immuneUntil', 'shieldUntil', 'shieldReadyAt']) if (this.me[key]) this.me[key] += d;
   }
 
-  /** Placar final. O convidado recebe os números do anfitrião. */
+  /** Placar final. Os convidados recebem os números do anfitrião: { número do jogador: vezes que caiu }. */
   finish(final) {
     this.over = true;
-    if (final) {
-      this.me.deaths = Math.floor(num(final.guest, 0, DUEL.limit));
-      this.foe.deaths = Math.floor(num(final.host, 0, DUEL.limit));
-    }
-    return this.foe.deaths > this.me.deaths ? 'win' : this.foe.deaths < this.me.deaths ? 'lose' : 'draw';
+    if (final) for (const p of [this.me, ...this.foes, ...this.mates]) p.deaths = Math.floor(num(final[p.id ?? this.id], 0, this.limit));
+    const { kills, losses } = this;
+    return kills > losses ? 'win' : kills < losses ? 'lose' : 'draw';
   }
 
-  get final() { return { host: this.me.deaths, guest: this.foe.deaths }; }
+  get final() { return Object.fromEntries([[this.id, this.me.deaths], ...[...this.foes, ...this.mates].map(p => [p.id, p.deaths])]); }
 }

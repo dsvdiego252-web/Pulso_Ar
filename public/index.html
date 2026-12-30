@@ -39,17 +39,17 @@
 <path fill="var(--lime)" d="M361 0h34l18 78h-23l-2-12h-22l-3 12h-23zM370 49h15l-7-31ZM417 0h52l10 10v32l-11 10 13 26h-25l-11-23h-6v23h-22ZM439 18v19h18V18Z"/>
 </g></svg></h1>
 <p>Mire no seu amigo pela câmera e <strong>atire primeiro.</strong></p>
-<div class="actions"><button class="primary" id="duel"><svg><use href="#versus"/></svg>Duelo 1 contra 1</button>
+<div class="actions"><button class="primary" id="duel"><svg><use href="#versus"/></svg>Duelo e times</button>
 <div class="pair"><button id="ar"><svg><use href="#cam"/></svg>Solo com câmera</button>
 <button id="train"><svg><use href="#pad"/></svg>Treino</button></div>
 <button id="install" hidden><svg><use href="#down"/></svg>Instalar no celular</button></div>
 </section></main>
 <div id="lobby" hidden><section role="dialog" aria-modal="true" aria-labelledby="lobbyTitle">
-<div class="tag"><i></i> 1 CONTRA 1</div>
-<h2 id="lobbyTitle">Duelo</h2>
+<div class="tag"><i></i> <span id="lobbyTag">COM AMIGOS</span></div>
+<h2 id="lobbyTitle">Duelo ou times</h2>
 <div id="entry">
 <label>Seu nome<input id="name" maxlength="12" autocomplete="nickname" placeholder="Jogador"></label>
-<button class="primary" id="create">Criar sala</button>
+<div class="row" id="modes"><button class="primary" id="create">Duelo<small>1 contra 1</small></button><button class="primary" id="createTeam">Times<small>até 2 contra 2</small></button></div>
 <div class="or">ou entre na sala do seu amigo</div>
 <div class="row"><input id="code" aria-label="Código da sala" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CÓDIGO"><button id="join">Entrar</button></div>
 </div>
@@ -58,7 +58,8 @@
 <div id="pose" hidden><small id="poseWho"></small><b id="poseText" role="status"></b><span>Fique a uns 3 ou 4 metros, em pé, e pare quando virar. O celular avisa cada passo.</span></div>
 <div id="match" hidden><div id="foeInfo"></div>
 <div class="step"><i>1</i><b>Sua arma</b></div><div id="weapons" role="group" aria-label="Arma"></div><p id="weaponInfo"></p>
-<div class="panel"><div><b><i>2</i>Adversário</b><span id="personText"></span></div><button id="scanPerson">Escanear</button><button id="skipPerson">Jogar sem</button></div>
+<div id="roster" hidden><div class="step"><i>2</i><b>Times</b></div><p id="rosterText"></p><div class="teams"><div id="teamMine"></div><div id="teamFoes"></div></div><p id="alike" hidden></p></div>
+<div class="panel" id="person"><div><b><i>2</i>Adversário</b><span id="personText"></span></div><button id="scanPerson">Escanear</button><button id="skipPerson">Jogar sem</button></div>
 </div></div>
 <div id="fieldBox" class="panel" hidden><div><b><i>3</i>Itens escondidos</b><span id="fieldText"></span></div><button id="scanField">Escanear campo</button><button id="dropField" hidden>Retirar</button></div>
 <button class="primary" id="ready" hidden>Estou pronto</button>
@@ -73,7 +74,9 @@
 <button class="round" id="turn" aria-label="Girar a tela"><svg><use href="#rotate"/></svg></button>
 <button class="round" id="pause" aria-label="Pausar ou sair"><svg><use href="#halt"/></svg></button></div>
 <div id="vitals"><svg viewBox="0 0 24 24"><path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6Z" fill="currentColor" stroke="none"/></svg><span id="hp">100</span><div class="track"><div id="health"></div></div></div>
-<div id="foeBox" class="duel-only"><span id="foeName"></span><div class="track"><div id="foeHealth"></div></div></div>
+<div id="foeBox" class="duel-only card"><span id="foeName"></span><div class="track"><div id="foeHealth"></div></div></div>
+<div id="foeBox2" class="duel-only card" hidden><span></span><div class="track"><div></div></div></div>
+<div id="mateBox" class="duel-only card" hidden><span></span><div class="track"><div></div></div></div>
 <div id="timebar"></div><div id="hint" role="status"></div><div id="count"></div>
 <div id="downed" hidden><b>ABATIDO</b><p id="downBy"></p><span>Você volta em</span><strong id="backIn">5</strong></div>
 <button class="round" id="align" aria-label="Centralizar mira" hidden><svg viewBox="0 0 24 24"><path d="M5 7a9 9 0 1 1-1.8 7M4 2v6h6"/></svg></button>

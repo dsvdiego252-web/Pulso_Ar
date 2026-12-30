@@ -13,6 +13,15 @@ export const DUEL = {
   shieldCooldown: 14, // recarga do escudo
 };
 
+// Times: até 2 contra 2. O resto das regras vem de DUEL.
+export const TEAM = {
+  size: 2,       // jogadores por time
+  seconds: 90,   // duração da rodada
+  limit: 5,      // abates do time para vencer a rodada
+  margin: .04,   // quanto alguém precisa parecer mais com o adversário do que com o parceiro; na dúvida o tiro não conta
+  alike: .74,    // semelhança a partir da qual o jogo avisa que duas roupas se confundem
+};
+
 // tolerance: folga da mira, em fração da área analisada pela câmera; spread: a mesma folga desenhada na tela.
 // zooms: aproximações do botão MIRA. head: quanto o dano multiplica na cabeça (nas pernas vale LEGS).
 // near: dano à queima-roupa; far: dano de longe. burst: tiros por toque; pause: espera entre rajadas.
@@ -88,7 +97,7 @@ export const LIMB = {
 
 // Alfabeto sem letras que se confundem (I, O, Q…).
 export const ROOM = { prefix: 'pulso-ar-v3-', alphabet: 'ABCDEFGHJKLMNPRSTUVWXYZ', length: 5 };
-export const VERSION = 10; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
+export const VERSION = 11; // muda quando as mensagens entre aparelhos deixam de ser compatíveis
 // Servidores públicos de mensagens usados quando a ligação direta não abre. Ao mudar, ajuste a CSP
 // em index.html e vercel.json.
 export const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];

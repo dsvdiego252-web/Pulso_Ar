@@ -26,7 +26,7 @@ test('braço nu conta; parede e braço longe da mira, não', () => {
   assert.equal(limbAt(view([190, 40, 40], 'cloth', 10, 60), red, 110), false);
 });
 test('de raspão vale metade do tronco', () => {
-  const r = new DuelRules({ host: true, weapon: 'spark', foeWeapon: 'spark' });
+  const r = new DuelRules({ host: true, weapon: 'spark', foes: [{ id: 1, weapon: 'spark' }] });
   const { damage, zone } = r.takeHit({ zone: 'limb' });
   assert.deepEqual([damage, zone], [Math.round(WEAPONS.spark.far / 2), 'limb']);
 });
